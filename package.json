@@ -1,7 +1,7 @@
 {
   "name": "aegora",
   "productName": "Aegora",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "Aegora — a minimal, glassy desktop browser built on Chromium",
   "main": "main.js",
   "author": "Aegora",
@@ -13,12 +13,19 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "electron": "^45.0.0",
+    "electron": "^45.1.0",
     "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "app.aegora.browser",
     "productName": "Aegora",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "generateUpdatesFilesForAllChannels": true,
     "publish": [
       {
@@ -81,5 +88,8 @@
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.1",
     "electron-updater": "^6.6.2"
+  },
+  "overrides": {
+    "tar": "^8.1.7"
   }
 }

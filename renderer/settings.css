@@ -1,0 +1,28 @@
+.update-page{display:grid;gap:12px;max-width:760px}
+.update-hero,.update-state-card,.update-info-card{border:1px solid var(--ln);background:var(--gl);backdrop-filter:blur(var(--bl));-webkit-backdrop-filter:blur(var(--bl));border-radius:18px}
+.update-hero{display:flex;align-items:center;gap:14px;padding:16px}
+.update-hero-icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:15px;background:color-mix(in srgb,var(--ac) 15%,var(--gl2));color:var(--ac)}
+.update-hero-icon svg{width:23px;height:23px}
+.update-hero-copy{min-width:0}
+.update-hero-copy b{font-size:15px}
+.update-hero-copy p,.update-info-card p{margin:4px 0 0;color:var(--tx2);font-size:12px;line-height:1.5}
+.update-state-card{padding:16px;display:grid;gap:12px}
+.update-state-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.update-state{min-width:0;padding:11px 12px;border-radius:14px;background:color-mix(in srgb,var(--gl2) 70%,transparent)}
+.update-state small{display:block;color:var(--tx2);font-size:11px;margin-bottom:5px}
+.update-state b{display:block;overflow-wrap:anywhere;font-size:13px;line-height:1.4}
+.update-page-progress[hidden],.update-page-install[hidden]{display:none}
+.update-page-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.update-page-actions .pill{min-height:40px}
+.update-page-actions .pill:disabled{opacity:.55;cursor:default}
+.update-info-card{padding:13px 15px}
+.update-info-card b{font-size:12px}
+.pw-autofill-option{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid var(--ln);border-radius:14px;background:var(--gl);cursor:pointer}
+.pw-autofill-option>input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--ac);flex:none}
+.pw-autofill-option>span{display:grid;gap:4px;min-width:0}
+.pw-autofill-option b{font-size:12px;color:var(--tx)}
+.pw-autofill-option small{font-size:11px;line-height:1.45;color:var(--tx2);font-weight:400}
+.pw-autofill-option:has(input:disabled){opacity:.55;cursor:not-allowed}
+.pw-autofill-chip{display:inline-flex!important;align-items:center;gap:5px;margin:7px 0 0;padding:4px 8px;border:1px solid color-mix(in srgb,var(--ac) 25%,var(--ln));border-radius:99px;color:var(--ac)!important;background:color-mix(in srgb,var(--ac) 9%,var(--gl));font-size:10px!important;width:max-content;max-width:100%}
+.pw-autofill-chip svg{width:13px;height:13px}
+@media(max-width:560px){.update-state-grid{grid-template-columns:1fr}.update-page-actions{align-items:stretch;flex-direction:column}.update-page-actions .pill{width:100%}}

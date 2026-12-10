@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer: r } = require("electron");
-const CH = ["tab", "dl", "key", "newtab", "closeRequested", "permissionRequest", "permissions", "findResult", "profilesChanged", "extensionsChanged", "updateStatus"];
+const CH = ["tab", "dl", "key", "newtab", "closeRequested", "permissionRequest", "permissions", "findResult", "profilesChanged", "extensionsChanged", "updateStatus", "autofill"];
 contextBridge.exposeInMainWorld("aegora", {
   show: (id, rect, url) => r.send("show", id, rect, url), navigate: (id, url, force) => r.send("navigate", id, url, !!force),
   hide: () => r.send("hide"), bounds: rect => r.send("bounds", rect), overlay: b => r.send("overlay", !!b), floating: b => r.send("floating", !!b), wheel: input => r.send("wheel", input),

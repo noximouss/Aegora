@@ -262,6 +262,54 @@ function mutateVault(mutator,profileId="default") {
   return operation;
 }
 
+function passwordFillScript(entry) {
+  const credentials = JSON.stringify({ username: entry.username || "", password: entry.password || "" });
+  return `(()=>{
+    const credentials=${credentials};
+    const visible=(input)=>!input.disabled&&!input.readOnly&&input.getClientRects().length>0;
+    const passwords=[...document.querySelectorAll('input[type="password"]')].filter(visible);
+    if(!passwords.length)return "no-field";
+    if(passwords.length!==1)return "ambiguous";
+    const password=passwords[0],form=password.form,passwordAutocomplete=String(password.getAttribute("autocomplete")||password.autocomplete||"").toLowerCase().trim().split(/\\s+/).pop();
+    if(password.value||(passwordAutocomplete&&passwordAutocomplete!=="current-password")||String(form?.getAttribute("autocomplete")||"").toLowerCase()==="off")return "not-empty";
+    const users=form?[...form.querySelectorAll('input')].filter(input=>input!==password&&visible(input)&&["text","email","tel"].includes(input.type)):[];
+    const username=users.find(input=>/^(?:username|email|user|login)$/i.test(input.autocomplete||""))||users.find(input=>/user|login|email|account/i.test([input.name,input.id,input.getAttribute("aria-label")].join(" ")))||users[0]||null;
+    if(username&&username.value)return "not-empty";
+    if(String(username?.getAttribute("autocomplete")||username?.autocomplete||"").toLowerCase()==="off")return "not-empty";
+    const setValue=(input,value)=>{const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");if(!descriptor?.set)return false;descriptor.set.call(input,value);input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));return true};
+    if(username&&credentials.username&&!setValue(username,credentials.username))return "failed";
+    return setValue(password,credentials.password)?"filled":"failed";
+  })()`;
+}
+
+function maybeAutofillSavedLogin(state, id, force = false) {
+  if (!state || state.privateMode || state.overlay || state.recovering || state.active !== id) return;
+  const view = state.views.get(id), webContents = view?.webContents;
+  if (!webContents || webContents.isDestroyed() || webContents.isLoading()) return;
+  let current;
+  try { current = new URL(webContents.getURL()); } catch { return; }
+  if (current.protocol !== "https:" || current.username || current.password) return;
+  const epoch = state.autofillEpochs.get(id) || 0;
+  const attemptKey = `${epoch}:${current.origin}${current.pathname}${current.search}`;
+  if (!force && state.autofillAttempts.get(id) === attemptKey) return;
+  if (force) clearTimeout(state.autofillTimers.get(id));
+  state.autofillAttempts.set(id, attemptKey);
+  const timer = setTimeout(async () => {
+    state.autofillTimers.delete(id);
+    try {
+      await vaultQueue;
+      const entries = await readVault(state.profileId);
+      const matches = entries.filter(entry => entry.autoFill === true && entry.origin === current.origin);
+      if (matches.length !== 1 || state.privateMode || state.overlay || state.active !== id || webContents.isDestroyed() || webContents.isLoading()) return;
+      const liveUrl = new URL(webContents.getURL());
+      if (liveUrl.protocol !== "https:" || liveUrl.origin !== current.origin) return;
+      const filled = await webContents.executeJavaScript(passwordFillScript(matches[0]), true);
+      if (filled === "filled") send(state, "autofill", { id, origin: current.origin });
+    } catch {}
+  }, 700);
+  state.autofillTimers.set(id, timer);
+}
+
 // Keep the active page above the transparent interface whenever nothing in the
 // interface has to cover it. Input then goes straight to the page instead of
 // being forwarded through this process for every mouse move and wheel tick.
@@ -378,8 +426,19 @@ function keys(state, wc) {
 
 function wire(state, id, wc) {
   const emit = (extra = {}) => send(state, "tab", { id, ...extra });
-  wc.on("did-start-loading", () => emit({ loading: true }));
-  wc.on("did-stop-loading", () => { state.loading.delete(id); if (state.tabCrashRetries.has(id)) setTimeout(() => state.tabCrashRetries.delete(id), 15000); emit({ loading: false }); });
+  wc.on("did-start-loading", () => {
+    state.autofillEpochs.set(id, (state.autofillEpochs.get(id) || 0) + 1);
+    state.autofillAttempts.delete(id);
+    clearTimeout(state.autofillTimers.get(id));
+    state.autofillTimers.delete(id);
+    emit({ loading: true });
+  });
+  wc.on("did-stop-loading", () => {
+    state.loading.delete(id);
+    if (state.tabCrashRetries.has(id)) setTimeout(() => state.tabCrashRetries.delete(id), 15000);
+    emit({ loading: false });
+    maybeAutofillSavedLogin(state, id);
+  });
   wc.on("render-process-gone", (_event, details = {}) => {
     state.loading.delete(id);
     const retry = state.tabCrashRetries.get(id) || 0;
@@ -391,7 +450,7 @@ function wire(state, id, wc) {
   wc.on("enter-html-full-screen", () => { state.htmlFullscreen=id; state.htmlOwnsFullscreen=!state.win.isFullScreen(); if(state.htmlOwnsFullscreen) state.win.setFullScreen(true); layout(state); });
   wc.on("leave-html-full-screen", () => { if(state.htmlFullscreen!==id)return; state.htmlFullscreen=null; const exitWindow=state.htmlOwnsFullscreen; state.htmlOwnsFullscreen=false; if(exitWindow&&state.win.isFullScreen()) state.win.setFullScreen(false); layout(state); });
   wc.on("did-navigate", (_event, url) => emit({ nav: 1, url, title: wc.getTitle() }));
-  wc.on("did-navigate-in-page", (_event, url, isMainFrame) => { if (isMainFrame) emit({ nav: 1, url, title: wc.getTitle() }); });
+  wc.on("did-navigate-in-page", (_event, url, isMainFrame) => { if (isMainFrame) { emit({ nav: 1, url, title: wc.getTitle() }); maybeAutofillSavedLogin(state,id); } });
   wc.on("page-title-updated", (_event, title) => emit({ title }));
   wc.on("audio-state-changed", () => emit({ audio: wc.isCurrentlyAudible() }));
   emit({ audio: wc.isCurrentlyAudible() });
@@ -401,7 +460,6 @@ function wire(state, id, wc) {
   wc.on("will-navigate", (event, url) => {
     if (okUrl(url) || /^blob:/i.test(url) || url === "about:blank") return;
     event.preventDefault();
-    if (/^(mailto|tel):/i.test(url)) shell.openExternal(url).catch(() => {});
   });
   wc.on("will-redirect", (event, url, _isInPlace, isMainFrame) => {
     if (isMainFrame && !okUrl(url)) event.preventDefault();
@@ -455,7 +513,7 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   const [width, height] = win.getContentSize();
   uiView.setBounds({ x: 0, y: 0, width, height });
   win.contentView.addChildView(uiView);
-  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), loading: new Map(), loadRequestIds: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, floating: false, zTop: "ui", rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, closeDialogPending: false, language: "en", tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, tabCrashRetries: new Map() };
+  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), loading: new Map(), loadRequestIds: new Map(), autofillTimers: new Map(), autofillEpochs: new Map(), autofillAttempts: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, floating: false, zTop: "ui", rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, closeDialogPending: false, language: "en", tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, tabCrashRetries: new Map() };
   windows.set(state.ui.id, state);
   contentOwners.set(state.ui.id, state);
   if (!privateMode) for (const other of windows.values()) if (other !== state && !other.privateMode) send(other, "profilesChanged", {});
@@ -498,11 +556,12 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
     clearTimeout(state.uiStartupTimer);
     clearTimeout(state.uiUnresponsiveTimer);
     for (const [id, view] of state.views) {
+      clearTimeout(state.autofillTimers.get(id));
       try { win.contentView.removeChildView(view); view.webContents.close(); } catch {}
       state.loading.delete(id);
       state.loadRequestIds.delete(id);
     }
-    state.views.clear();state.extensionSelections.clear();
+    state.views.clear();state.autofillTimers.clear();state.autofillEpochs.clear();state.autofillAttempts.clear();state.extensionSelections.clear();
     windows.delete(state.ui.id);
     contentOwners.delete(state.ui.id);
     try { state.ui.close(); } catch {}
@@ -728,7 +787,7 @@ ipcMain.handle("checkForUpdates", event => {
 });
 ipcMain.on("installUpdate", event => {
   if (!forSender(event) || !autoUpdater || updateStatus.status !== "downloaded") return;
-  autoUpdater.quitAndInstall(false, true);
+  autoUpdater.quitAndInstall(true, true);
 });
 ipcMain.handle("searchSuggestions",async(event,rawQuery,engineId,rawLocale)=>{
   const state=forSender(event);if(!state||state.privateMode)return [];
@@ -854,6 +913,7 @@ ipcMain.on("show", (event, id, rect, url, force) => {
     loadPageAfterExtensions(state,id,view.webContents,url);
   }
   layout(state);
+  maybeAutofillSavedLogin(state, id);
 });
 ipcMain.on("navigate", (event, id, url, force = false) => {
   const state = forSender(event); if (!state || !okUrl(url)) return;
@@ -877,10 +937,11 @@ ipcMain.on("wheel", (event, input = {}) => {
   const precise=Math.abs(dx)<80&&Math.abs(dy)<80;
   try{page.focus();page.sendInputEvent({type:"mouseWheel",x:Math.round(x-rect.x),y:Math.round(y-rect.y),deltaX:-dx,deltaY:-dy,wheelTicksX:dx?-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/100)):0,wheelTicksY:dy?-Math.sign(dy)*Math.max(1,Math.round(Math.abs(dy)/100)):0,hasPreciseScrollingDeltas:precise,canScroll:true,modifiers})}catch{}
 });
-ipcMain.on("overlay", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.overlay) return; state.overlay = next; if (state.overlay && state.htmlFullscreen === null) state.ui.focus(); layout(state); });
+ipcMain.on("overlay", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.overlay) return; state.overlay = next; if (state.overlay && state.htmlFullscreen === null) state.ui.focus(); layout(state); if(!next&&state.active)setTimeout(()=>maybeAutofillSavedLogin(state,state.active),120); });
 ipcMain.on("floating", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.floating) return; state.floating = next; layout(state); });
 ipcMain.on("close", (event, id) => {
   const state = forSender(event), view = state?.views.get(id); if (!view) return;
+  clearTimeout(state.autofillTimers.get(id)); state.autofillTimers.delete(id); state.autofillEpochs.delete(id); state.autofillAttempts.delete(id);
   state.win.contentView.removeChildView(view); view.webContents.close(); state.views.delete(id); if (state.zTop === `page:${id}`) state.zTop = null; state.loading.delete(id); state.loadRequestIds.delete(id);
   if (state.active === id) state.active = null;
 });
@@ -888,8 +949,8 @@ ipcMain.on("reload", (event, id) => { const view = forSender(event)?.views.get(i
 ipcMain.on("findInPage", (event, id, query, options = {}) => { const view = forSender(event)?.views.get(id); if (view && String(query || "")) view.webContents.findInPage(String(query).slice(0, 200), { findNext: !!options.findNext, forward: options.forward !== false }); });
 ipcMain.on("stopFindInPage", (event, id) => { const view = forSender(event)?.views.get(id); if (view) view.webContents.stopFindInPage("clearSelection"); });
 ipcMain.on("print", (event, id) => { const view = forSender(event)?.views.get(id); if (view) view.webContents.print(); });
-ipcMain.on("newPrivate", (event) => createPrivateWindow(forSender(event)?.profileId||"default"));
-ipcMain.on("openExternal", (event, url) => { if (okUrl(url)) shell.openExternal(url).catch(() => {}); });
+ipcMain.on("newPrivate", (event) => { const state=forSender(event); if(state)createPrivateWindow(state.profileId||"default"); });
+ipcMain.on("openExternal", (event, url) => { if (forSender(event) && okUrl(url)) shell.openExternal(url).catch(() => {}); });
 ipcMain.on("permissionReply", (event, id, allowed, remember) => {
   const request = pendingPermissions.get(String(id)); if (!request || request.state !== forSender(event)) return;
   resolvePermission(id, allowed, remember);
@@ -926,11 +987,11 @@ ipcMain.handle("saveFile", async (event, name, data) => {
   try { fs.writeFileSync(result.filePath, typeof data === "string" ? data : Buffer.from(data)); return { ok: true }; } catch { return { ok: false, code: "failed" }; }
 });
 function validDownloadPath(filePath) { if (typeof filePath !== "string") return null; try { const root = fs.realpathSync(app.getPath("downloads")), candidate = fs.realpathSync(path.resolve(filePath)), relative = path.relative(root, candidate); if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) return null; return fs.statSync(candidate).isFile() ? candidate : null; } catch { return null; } }
-ipcMain.on("dlOpen", (event, filePath) => { const target = validDownloadPath(filePath); if (target) shell.openPath(target); });
-ipcMain.on("dlShow", (event, filePath) => { const target = validDownloadPath(filePath); if (target) shell.showItemInFolder(target); });
-ipcMain.on("dlCancel", (event, id) => { const item = downloadItems.get(String(id)); if (item) item.cancel(); });
+ipcMain.on("dlOpen", (event, filePath) => { if (!forSender(event)) return; const target = validDownloadPath(filePath); if (target) shell.openPath(target); });
+ipcMain.on("dlShow", (event, filePath) => { if (!forSender(event)) return; const target = validDownloadPath(filePath); if (target) shell.showItemInFolder(target); });
+ipcMain.on("dlCancel", (event, id) => { if (!forSender(event)) return; const item = downloadItems.get(String(id)); if (item) item.cancel(); });
 ipcMain.handle("performanceMetrics", (event) => { const state=forSender(event); if(!state)return {processes:[]}; const pids=new Set([process.pid]); try{if(!state.ui.isDestroyed())pids.add(state.ui.getOSProcessId())}catch{} for(const view of state.views.values()){try{if(!view.webContents.isDestroyed())pids.add(view.webContents.getOSProcessId())}catch{}} const processes=app.getAppMetrics().filter(metric=>pids.has(metric.pid)).map(metric=>({pid:metric.pid,type:String(metric.type||"Unknown"),name:String(metric.serviceName||metric.name||metric.type||"Process").slice(0,80),cpuPercent:Number.isFinite(metric.cpu?.percentCPUUsage)?metric.cpu.percentCPUUsage:0,workingSetKB:Number.isFinite(metric.memory?.workingSetSize)?metric.memory.workingSetSize:0})); return {processes,measuredAt:Date.now()}; });ipcMain.handle("diagnostics", (event, data = {}) => { const state=forSender(event); if(!state)return {ok:false}; const count=(value,max)=>Math.max(0,Math.min(max,Number.isFinite(Number(value))?Math.floor(Number(value)):0)); const report={app:app.getVersion(),electron:process.versions.electron,chromium:process.versions.chrome,platform:process.platform,arch:process.arch,privateMode:!!state.privateMode,tabs:count(data.tabs,1000),groups:count(data.groups,30),downloads:count(data.downloads,1000),loadingTabs:count(data.loadingTabs,1000),shieldEnabled:data.shieldEnabled===true,error:String(data.error||"").replace(/[\r\n\t]/g," ").slice(0,200),time:new Date().toISOString()}; clipboard.writeText(JSON.stringify(report,null,2)); return {ok:true}; });
-ipcMain.handle("info", (event) => ({ name: app.getName(), version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, osVersion: process.getSystemVersion?.() || "", locale: app.getLocale(), privateMode: !!forSender(event)?.privateMode }));
+ipcMain.handle("info", (event) => ({ name: app.getName(), version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, osVersion: process.getSystemVersion?.() || "", locale: app.getLocale(), privateMode: !!forSender(event)?.privateMode, updatesEnabled: !!autoUpdater, updateChannel: /-alpha(?:\.|$)/i.test(app.getVersion()) ? "alpha" : "stable" }));
 
 ipcMain.handle("vaultStatus", async (event) => {
   if (!forSender(event)) return { available: false, count: 0 };
@@ -942,7 +1003,7 @@ ipcMain.handle("vaultList", async (event) => {
   try {
     await vaultQueue;
     const entries = await readVault(forSender(event)?.profileId||"default");
-    return { ok: true, entries: entries.map(({ id, origin, username, note, createdAt, updatedAt }) => ({ id, origin, username, note, createdAt, updatedAt })) };
+    return { ok: true, entries: entries.map(({ id, origin, username, note, autoFill, createdAt, updatedAt }) => ({ id, origin, username, note, autoFill: autoFill === true, createdAt, updatedAt })) };
   } catch { return { ok: false, entries: [] }; }
 });
 ipcMain.handle("vaultGet", async (event, id) => {
@@ -958,16 +1019,22 @@ ipcMain.handle("vaultSave", async (event, input = {}) => {
   const username = String(input.username || "").slice(0, 1000);
   const password = String(input.password || "").slice(0, 4096);
   const note = String(input.note || "").slice(0, 500);
+  const autoFill = input.autoFill === true && origin.startsWith("https://");
   if (!password) return { ok: false, code: "empty-password" };
   try {
     const id = await mutateVault((entries) => {
       let entry = input.id ? entries.find((item) => item.id === String(input.id)) : null;
       if (!entry && entries.length >= 2000) throw new Error("vault-full");
       const now = Date.now();
-      if (!entry) { entry = { id: randomUUID(), origin, username, password, note, createdAt: now, updatedAt: now }; entries.unshift(entry); }
-      else Object.assign(entry, { origin, username, password, note, updatedAt: now });
+      if (!entry) { entry = { id: randomUUID(), origin, username, password, note, autoFill, createdAt: now, updatedAt: now }; entries.unshift(entry); }
+      else Object.assign(entry, { origin, username, password, note, autoFill, updatedAt: now });
       return entry.id;
     },forSender(event)?.profileId||'default');
+    const owner = forSender(event);
+    if (owner && autoFill) for (const state of windows.values()) if (!state.privateMode && state.profileId === owner.profileId && state.active) {
+      state.autofillAttempts.delete(state.active);
+      maybeAutofillSavedLogin(state, state.active, true);
+    }
     return { ok: true, id };
   } catch (error) { return { ok: false, code: error.message === "vault-full" ? "vault-full" : error.message === "secure-storage-unavailable" ? "secure-storage-unavailable" : "save-failed" }; }
 });
@@ -1001,9 +1068,9 @@ ipcMain.handle("vaultFill", async (event, tabId, id) => {
     const loopback = current.hostname === "localhost" || current.hostname === "127.0.0.1" || current.hostname === "[::1]";
     if (current.origin !== entry.origin) return { ok: false, code: "wrong-site" };
     if (current.protocol !== "https:" && !loopback) return { ok: false, code: "insecure-site" };
-    const values = JSON.stringify({ username: entry.username, password: entry.password });
-    const result = await view.webContents.executeJavaScript(`(()=>{const c=${values};const inputs=[...document.querySelectorAll('input')].filter(e=>!e.disabled&&e.getClientRects().length);const p=inputs.find(e=>e.type==='password');if(!p)return false;const pool=inputs.filter(e=>e!==p&&['text','email','tel'].includes(e.type));const form=p.form;const candidates=form?pool.filter(e=>e.form===form):pool;const u=candidates.find(e=>/user|login|email|account/i.test([e.name,e.id,e.autocomplete,e.getAttribute('aria-label')].join(' ')))||candidates[0];const set=(e,v)=>{const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};if(u&&c.username)set(u,c.username);set(p,c.password);return true})()`, true);
-    return { ok: !!result, code: result ? "filled" : "no-password-field" };
+    const result = await view.webContents.executeJavaScript(passwordFillScript(entry), true);
+    if (result === "filled") send(state, "autofill", { id: String(tabId), origin: current.origin });
+    return { ok: result === "filled", code: result === "filled" ? "filled" : result === "no-field" ? "no-password-field" : result === "not-empty" || result === "ambiguous" ? "unsafe-form" : "fill-failed" };
   } catch { return { ok: false, code: "fill-failed" }; }
 });
 
@@ -1012,7 +1079,7 @@ app.on("second-instance", (_event, argv) => {
   if (mainState?.win && !mainState.win.isDestroyed()) { if (mainState.win.isMinimized()) mainState.win.restore(); mainState.win.focus(); }
   argv.filter(okUrl).forEach((url) => mainState ? send(mainState, "newtab", { url }) : pendingUrls.push(url));
 });
-app.on("open-url", (event, url) => { event.preventDefault(); if (mainState && !mainState.ui.isLoading()) send(mainState, "newtab", { url }); else pendingUrls.push(url); });
+app.on("open-url", (event, url) => { event.preventDefault(); if (!okUrl(url)) return; if (mainState && !mainState.ui.isLoading()) send(mainState, "newtab", { url }); else pendingUrls.push(url); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 app.on("before-quit", () => { for (const state of windows.values()) state.allowClose = true; persistShieldStatsNow(); try { if (vaultClipboardValue && clipboard.readText() === vaultClipboardValue) clipboard.clear(); } catch {} vaultClipboardValue = null; });
 app.on("activate", () => { if (!BaseWindow.getAllWindows().length) mainState = createWindow(); });

@@ -1,6 +1,6 @@
 # Aegora Privacy Policy
 
-Last updated: 1 November 2026
+Last updated: 10 December 2026
 
 Aegora does not operate an account service, cloud profile service, or analytics backend. The Aegora project does not receive or store your browsing history, bookmarks, cookies, passwords, or profile settings.
 
@@ -9,6 +9,8 @@ Aegora does not operate an account service, cloud profile service, or analytics 
 Aegora stores browser profile data in the local Windows user profile. This can include browsing history, bookmarks, cookies and site storage, download records, open-session state, settings, site permissions, and extension configuration. These data remain on the device unless you choose to export or otherwise share them.
 
 Aegora Vault encrypts saved credentials using Electron safeStorage, which uses Windows DPAPI on Windows. This protects vault data from other Windows accounts, but not from malicious software already running as your Windows user.
+
+Saved logins are never autofilled unless you enable the option for that specific entry. Automatic fill is limited to the exact HTTPS site, an empty and unambiguous login form, and normal windows. Aegora does not submit the form. Once filled, the website itself can read the password; only enable this for sites you trust.
 
 Private windows use a temporary isolated browser session. Files you deliberately download remain in the folder you selected. Uninstalling Aegora does not automatically remove the browser profile.
 

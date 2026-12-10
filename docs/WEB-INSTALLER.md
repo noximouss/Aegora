@@ -1,6 +1,6 @@
 # Aegora Web Installer and updates
 
-Windows releases use the NSIS Web Installer. The small setup EXE downloads the matching Aegora package from the assets of the public GitHub release. The installed browser checks GitHub after startup and every six hours, downloads available updates in the background, and offers a restart button when installation is ready.
+Windows releases use the NSIS Web Installer. The small setup EXE downloads the matching Aegora package from the assets of the public GitHub release. The installed browser checks GitHub after startup and every six hours, downloads available updates in the background, and offers a restart button when installation is ready. Updates now run the NSIS package silently into the existing installation; they do not show the first-install wizard again.
 
 The installer is per-user. It keeps the Aegora profile in the same Windows user data folder; uninstalling the app does not delete that profile.
 
@@ -8,7 +8,7 @@ The installer is per-user. It keeps the Aegora profile in the same Windows user 
 
 1. Update `version` in `package.json` and `package-lock.json`.
 2. Commit and push the source, including `.github/workflows/release.yml`, to `noximouss/Aegora`.
-3. Create and push a matching tag, for example `v0.13.1` for stable or `v0.13.1-alpha.1` for an alpha build.
+3. Create and push a matching tag, for example `v0.13.2` for stable or `v0.13.2-alpha.1` for an alpha build.
 4. GitHub Actions builds the Windows x64 Web Installer and publishes the release assets. Stable versions go to the Stable channel; versions containing `-alpha.` go to the Alpha channel.
 
 The workflow uses the built-in GitHub Actions token. It checks that the pushed tag exactly matches the app version before building. It publishes three matching assets: the small `Aegora-Web-Setup-<version>.exe`, the `aegora-<version>-x64.nsis.7z` app package, and `latest.yml` (or `alpha.yml` for alpha builds). If uploading assets manually, upload those files individually to the same public GitHub Release; the setup and updater need the package and metadata beside them. The repository must contain Aegora's source files and this workflow before tag-triggered builds can run.

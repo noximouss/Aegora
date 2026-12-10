@@ -25,7 +25,7 @@ function vaultRows() {
   const query = vaultQuery.trim().toLowerCase();
   const rows = vaultItems.filter((entry) => !query || `${entry.origin} ${entry.username} ${entry.note || ""}`.toLowerCase().includes(query));
   if (!rows.length) return `<div class="pw-empty"><span class="pw-empty-icon">${ic("lock")}</span><b>${t("pwEmpty")}</b><span class="muted">${t("pwSecure")}</span></div>`;
-  return rows.map((entry) => `<article class="pw-card g"><div class="pw-brand"><span class="pw-favicon">${ic("globe")}</span><div class="pw-info"><b>${esc(entry.origin)}</b><span class="muted">${esc(entry.username || "—")}${entry.note ? ` · ${esc(entry.note)}` : ""}</span></div></div><div class="pw-actions"><button class="pill" data-a="fillpw" data-id="${esc(entry.id)}" ${canFillVaultEntry(entry) ? "" : "disabled"}>${t("pwFill")}</button><button class="pill soft" data-a="copypw" data-id="${esc(entry.id)}" data-k="password" title="${t("pwCopy")}">${ic("lock")}</button><button class="pill soft" data-a="copypw" data-id="${esc(entry.id)}" data-k="username" title="${t("pwUserCopied")}">${ic("info")}</button><button class="pill soft" data-a="editpw" data-id="${esc(entry.id)}">${t("pwEdit")}</button><button class="pill soft" data-a="delpw" data-id="${esc(entry.id)}">${t("pwDelete")}</button></div></article>`).join("");
+  return rows.map((entry) => `<article class="pw-card g"><div class="pw-brand"><span class="pw-favicon">${ic("globe")}</span><div class="pw-info"><b>${esc(entry.origin)}</b><span class="muted">${esc(entry.username || "—")}${entry.note ? ` · ${esc(entry.note)}` : ""}</span>${entry.autoFill ? `<small class="pw-autofill-chip">${ic("lock")}${t("pwAutoFillOn")}</small>` : ""}</div></div><div class="pw-actions"><button class="pill" data-a="fillpw" data-id="${esc(entry.id)}" ${canFillVaultEntry(entry) ? "" : "disabled"}>${t("pwFill")}</button><button class="pill soft" data-a="copypw" data-id="${esc(entry.id)}" data-k="password" title="${t("pwCopy")}">${ic("lock")}</button><button class="pill soft" data-a="copypw" data-id="${esc(entry.id)}" data-k="username" title="${t("pwUserCopied")}">${ic("info")}</button><button class="pill soft" data-a="editpw" data-id="${esc(entry.id)}">${t("pwEdit")}</button><button class="pill soft" data-a="delpw" data-id="${esc(entry.id)}">${t("pwDelete")}</button></div></article>`).join("");
 }
 
 function vaultHTML() {
@@ -64,12 +64,16 @@ function askVaultEntry(entry = {}) {
   const origin = entry.origin || currentVaultOrigin();
   const d = document.createElement("div");
   d.className = "dlg ui";
-  d.innerHTML = `<form class="g pw-form"><div class="pw-form-title"><span class="pw-favicon">${ic("lock")}</span><div><b>${entry.id ? t("pwEdit") : t("pwAdd")}</b><small class="muted">${t("pwSecure")}</small></div></div><label>${t("pwSite")}<input name="origin" type="url" required value="${esc(origin)}" placeholder="https://example.com" autocomplete="url"></label><label>${t("pwUser")}<input name="username" maxlength="1000" value="${esc(entry.username || "")}" autocomplete="username"></label><label>${t("pwPass")}<div class="pw-pass-row"><input name="password" type="password" maxlength="4096" required value="${esc(entry.password || "")}" autocomplete="new-password"><button class="pill soft" type="button" data-a="genpw">${t("pwGenerator")}</button></div></label><label>${t("pwNote")}<input name="note" maxlength="500" value="${esc(entry.note || "")}" autocomplete="off"></label><div class="pw-form-actions"><button class="pill soft" type="button" data-vault-cancel>${t("pwCancel")}</button><button class="pill" type="submit">${t("pwSave")}</button></div></form>`;
+  d.innerHTML = `<form class="g pw-form"><div class="pw-form-title"><span class="pw-favicon">${ic("lock")}</span><div><b>${entry.id ? t("pwEdit") : t("pwAdd")}</b><small class="muted">${t("pwSecure")}</small></div></div><label>${t("pwSite")}<input name="origin" type="url" required value="${esc(origin)}" placeholder="https://example.com" autocomplete="url"></label><label>${t("pwUser")}<input name="username" maxlength="1000" value="${esc(entry.username || "")}" autocomplete="username"></label><label>${t("pwPass")}<div class="pw-pass-row"><input name="password" type="password" maxlength="4096" required value="${esc(entry.password || "")}" autocomplete="new-password"><button class="pill soft" type="button" data-a="genpw">${t("pwGenerator")}</button></div></label><label>${t("pwNote")}<input name="note" maxlength="500" value="${esc(entry.note || "")}" autocomplete="off"></label><label class="pw-autofill-option"><input name="autoFill" type="checkbox" ${entry.autoFill === true && /^https:\/\//i.test(origin) ? "checked" : ""}><span><b>${t("pwAutoFill")}</b><small>${t("pwAutoFillHint")}</small></span></label><div class="pw-form-actions"><button class="pill soft" type="button" data-vault-cancel>${t("pwCancel")}</button><button class="pill" type="submit">${t("pwSave")}</button></div></form>`;
   document.body.appendChild(d);
   const form = d.querySelector("form");
+  const autoFillToggle = form.elements.autoFill;
+  const syncAutoFillAvailability = () => { let secure = false; try { secure = new URL(form.elements.origin.value).protocol === "https:"; } catch {} autoFillToggle.disabled = !secure; if (!secure) autoFillToggle.checked = false; };
+  form.elements.origin.addEventListener("input", syncAutoFillAvailability);
+  syncAutoFillAvailability();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const result = await A.vaultSave({ id: entry.id, origin: form.elements.origin.value.trim(), username: form.elements.username.value, password: form.elements.password.value, note: form.elements.note.value });
+    const result = await A.vaultSave({ id: entry.id, origin: form.elements.origin.value.trim(), username: form.elements.username.value, password: form.elements.password.value, note: form.elements.note.value, autoFill: autoFillToggle.checked });
     if (!result.ok) { toast(result.code === "secure-storage-unavailable" ? t("pwUnavailable") : t("pwBadStore")); return; }
     d.remove();
     vaultLoaded = false;
@@ -122,7 +126,7 @@ async function fillVaultEntry(id) {
   tab.page = null;
   render();
   const result = await A.vaultFill(tab.id, id);
-  toast(result.ok ? t("pwFillOk") : result.code === "insecure-site" ? t("pwInsecure") : result.code === "no-password-field" ? t("pwNoField") : t("pwWrongSite"));
+  toast(result.ok ? t("pwFillOk") : result.code === "insecure-site" ? t("pwInsecure") : result.code === "no-password-field" ? t("pwNoField") : result.code === "unsafe-form" ? t("pwFillUnsafe") : t("pwWrongSite"));
 }
 
 function secureRandomIndex(length) {

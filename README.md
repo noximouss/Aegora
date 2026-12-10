@@ -1,8 +1,17 @@
 # Aegora
 
-> **Stable release:** Aegora 0.13.1.
+> **Stable release:** Aegora 0.13.2.
 
 Aegora is a desktop browser built with Electron and Chromium. It adds native browser tabs, privacy controls, site permissions, downloads, session restore, page search, and a local password vault.
+
+## What is new in 0.13.2
+
+- Added a dedicated Settings → Updates page with version, channel, download status, and a manual check.
+- Fixed Windows in-app updates to install silently into the existing app instead of showing the full setup wizard each time.
+- Updated Electron to 45.1.0 and enabled Windows/macOS ASAR integrity checks, app-code loading from ASAR only, and disabled Node launch/debug environment switches in packaged builds.
+- Tightened the local interface Content Security Policy and validated IPC senders before opening downloads, files, or browser windows.
+- Added optional per-entry password autofill. It is off by default, works only on the exact HTTPS origin, only fills empty unambiguous login fields, never submits a form, and is disabled in private windows.
+- Reduced broad interface mutation watching and made the Settings navigation scroll when the window is short.
 
 ## What is new in 0.13.1
 
@@ -30,9 +39,15 @@ Aegora is a desktop browser built with Electron and Chromium. It adds native bro
 2. In the project directory, run `npm install`.
 3. Run `npm start`.
 
+## Screenshots
+
+![Aegora home screen](docs/screenshots/Aegora-0.13.2-home.jpg)
+
+![Aegora update settings](docs/screenshots/Aegora-0.13.2-updates.jpg)
+
 ## Build
 
-Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.1` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
+Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.2` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
 
 ## Features
 
@@ -45,18 +60,19 @@ Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a
 - Bookmarks, history, downloads, recently closed tabs and session restore. Aegora Spaces saves and reopens named tab sets.
 - Right-click tab actions, drag to reorder, pin, duplicate and close other tabs.
 - Find text on a page with match counts; keyboard shortcuts include Ctrl+F, Ctrl+Tab, Ctrl+Shift+T, Ctrl+1…9 and F11.
-- Aegora Vault: encrypted local password storage, a cryptographically random password generator, copy-to-clipboard and user-triggered autofill.
+- Aegora Vault: encrypted local password storage, a cryptographically random password generator, clipboard clearing, manual fill, and opt-in per-site autofill.
 - Aegora Sync: password-encrypted transfer packages for bookmarks, quick links, saved Spaces, and appearance preferences. Sync is file-based; it does not use a cloud account. Passwords, history, and open sessions remain local.
 - Site permission prompts, data clearing, private windows and optional blocking of a small set of known trackers.
 - Interface translations in English, Russian, French, Spanish, Chinese, and Arabic, plus theme, accent, wallpaper, and layout settings.
 - First-run setup for language, appearance, search provider, and Shield preferences; upgrades keep existing profiles and skip setup.
 - Expanded About page with app, Chromium, Electron, and system details.
+- Diagnostics copy the app version and aggregate counts without the current website address or title.
 
 ## Password vault and privacy
 
 Vault entries are encrypted with Electron `safeStorage` and stored in the current Windows user's Aegora profile using the Windows DPAPI. The vault refuses to save when a secure OS-backed store is unavailable. On Windows, the encryption protects the vault from other Windows accounts, but not from malicious software already running as the same user. There is no cloud sync or master-password recovery. Keep the Windows account and device protected.
 
-Autofill is manual, requires an exact origin match, and is limited to HTTPS sites (plus localhost). Aegora does not submit the login form automatically. Copied vault values are cleared from the clipboard after 30 seconds if the clipboard still contains the copied value.
+Automatic fill is off by default for every saved login. It can be enabled separately for a saved HTTPS origin; Aegora only fills empty visible fields when there is exactly one visible password field, never fills in private windows, and never submits the form. The site receives the password after it is filled, so enable this only for sites you trust. Manual fill remains available for an exact origin match, with HTTP allowed only on localhost. Copied vault values are cleared from the clipboard after 30 seconds if the clipboard still contains the copied value.
 
 ## Current limits
 
@@ -66,12 +82,6 @@ Autofill is manual, requires an exact origin match, and is limited to HTTPS site
 - Browser history and profile data are stored locally in the Aegora user profile. Private windows use an isolated temporary session.
 - Profiles separate browser data for convenience, but they use the same Windows account and are not a security boundary against software running as that user.
 - Aegora does not bypass CAPTCHA or a site's bot checks.
-
-- Animated first-run welcome and setup with a shared Aegora mark transition into the browser.
-
-- First-run setup uses lightweight logo morphs and keeps the main page hidden until the welcome animation finishes.
-
-- Diagnostics copy version and aggregate counts without the current website address or title.
 
 ## Third-party notices
 
