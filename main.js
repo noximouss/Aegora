@@ -262,11 +262,27 @@ function mutateVault(mutator,profileId="default") {
   return operation;
 }
 
+// Keep the active page above the transparent interface whenever nothing in the
+// interface has to cover it. Input then goes straight to the page instead of
+// being forwarded through this process for every mouse move and wheel tick.
+function raiseView(state, key, view) {
+  if (state.zTop === key) return;
+  try { state.win.contentView.addChildView(view); state.zTop = key; } catch {}
+}
+function syncStacking(state) {
+  const uiOnTop = state.recovering || state.overlay || state.floating || state.permissionRequests.size > 0;
+  const activeView = state.active !== null ? state.views.get(state.active) : null;
+  if (!uiOnTop && activeView && state.htmlFullscreen === null) raiseView(state, `page:${state.active}`, activeView);
+  else if (state.htmlFullscreen !== null) { const fsView = state.views.get(state.htmlFullscreen); if (fsView) raiseView(state, `page:${state.htmlFullscreen}`, fsView); }
+  else raiseView(state, "ui", state.uiView);
+}
+
 function layout(state) {
   if (state.win.isDestroyed()) return;
   const [width, height] = state.win.getContentSize();
   state.uiView.setBounds({ x: 0, y: 0, width, height });
   state.uiView.setVisible(!state.recovering && state.htmlFullscreen === null);
+  syncStacking(state);
   for (const [id, view] of state.views) {
     const htmlFullscreen = state.htmlFullscreen === id;
     const visible = !state.recovering && (htmlFullscreen || (id === state.active && state.rect.width > 0 && state.rect.height > 0));
@@ -330,12 +346,21 @@ function recoverUi(state, reason) {
   }, 15000);
 }
 
+const UI_FOCUS_KEYS = new Set(["newtab", "focusurl", "find", "quickpanel", "restoretab"]);
+const sendToUi = (state, ch, data) => send(state, ch, data);
 const KEYS = { t: "newtab", w: "closetab", l: "focusurl", r: "reload", f: "find", h: "history", j: "downloads", b: "bookmarks", d: "bookmark" };
 function keys(state, wc) {
   return (event, input) => {
     if (input.type !== "keyDown") return;
     const key = (input.key || "").toLowerCase();
+    // Shortcuts that move typing into the interface must also move keyboard
+    // focus there; otherwise the page keeps it and the address bar ignores keys.
+    const send = (target, channel, action) => {
+      if (wc !== state.ui && UI_FOCUS_KEYS.has(action)) { try { state.ui.focus(); } catch {} }
+      sendToUi(target, channel, action);
+    };
     if (key === "f11") { event.preventDefault(); if (state.htmlFullscreen !== null) { const fsView=state.views.get(state.htmlFullscreen); fsView?.webContents.executeJavaScript("document.exitFullscreen?.() ").catch(() => {}); } else { state.manualFullscreen=!state.manualFullscreen; state.win.setFullScreen(state.manualFullscreen); } return; }
+    if (key === "f5" && !input.alt) { event.preventDefault(); send(state, "key", "reload"); return; }
     if (input.alt && key === "arrowleft") { event.preventDefault(); send(state, "key", "back"); return; }
     if (input.alt && key === "arrowright") { event.preventDefault(); send(state, "key", "forward"); return; }
     if ((input.alt && (key === " " || key === "space")) || ((input.control || input.meta) && input.shift && key === " ")) { event.preventDefault(); send(state, "key", "quickpanel"); return; }
@@ -430,13 +455,13 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   const [width, height] = win.getContentSize();
   uiView.setBounds({ x: 0, y: 0, width, height });
   win.contentView.addChildView(uiView);
-  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), loading: new Map(), loadRequestIds: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, tabCrashRetries: new Map() };
+  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), loading: new Map(), loadRequestIds: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, floating: false, zTop: "ui", rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, closeDialogPending: false, language: "en", tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, tabCrashRetries: new Map() };
   windows.set(state.ui.id, state);
   contentOwners.set(state.ui.id, state);
   if (!privateMode) for (const other of windows.values()) if (other !== state && !other.privateMode) send(other, "profilesChanged", {});
   win.on("resize", () => layout(state));
   state.ui.on("before-mouse-event", (event, mouse) => {
-    if (state.recovering || state.overlay || state.htmlFullscreen !== null || !state.active || mouse.x < state.rect.x || mouse.y < state.rect.y || mouse.x >= state.rect.x + state.rect.width || mouse.y >= state.rect.y + state.rect.height) return;
+    if (state.recovering || state.overlay || state.htmlFullscreen !== null || state.active === null || mouse.x < state.rect.x || mouse.y < state.rect.y || mouse.x >= state.rect.x + state.rect.width || mouse.y >= state.rect.y + state.rect.height) return;
     const page = state.views.get(state.active)?.webContents;
     if (!page || page.isDestroyed()) return;
     event.preventDefault();
@@ -468,7 +493,7 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   state.ui.once("did-finish-load", () => {
     if (state === mainState && pendingUrls.length) pendingUrls.splice(0).forEach((url) => send(state, "newtab", { url }));
   });
-  win.on("close", (event) => { if (state.allowClose) return; event.preventDefault(); if (!state.closeDialogPending) { state.closeDialogPending = true; send(state, "closeRequested", {}); } });
+  win.on("close", (event) => { if (state.allowClose) return; event.preventDefault(); closeWindowPrompt(state); });
   win.on("closed", () => {
     clearTimeout(state.uiStartupTimer);
     clearTimeout(state.uiUnresponsiveTimer);
@@ -494,6 +519,46 @@ function createPrivateWindow(profileId="default") {
   const ses = session.fromPartition(`aegora-private-${randomUUID()}`);
   const state = createWindow({ privateMode: true, ses, profileId });
   state.win.focus();
+}
+
+function closeWindowPrompt(state) {
+  if (!state || state.win.isDestroyed() || state.allowClose || state.closeDialogPending) return;
+  state.closeDialogPending = true;
+  send(state, "closeRequested", {});
+  const lang = String(state.language || "en").split("-")[0];
+  const copy = ({
+    ru: ["Закрыть Aegora?", "Открытые вкладки будут закрыты.", "Закрыть", "Отмена"],
+    en: ["Close Aegora?", "Open tabs will be closed.", "Close", "Cancel"],
+    fr: ["Fermer Aegora ?", "Les onglets ouverts seront fermés.", "Fermer", "Annuler"],
+    es: ["¿Cerrar Aegora?", "Se cerrarán las pestañas abiertas.", "Cerrar", "Cancelar"],
+    zh: ["关闭 Aegora？", "所有打开的标签页都将关闭。", "关闭", "取消"],
+    ar: ["هل تريد إغلاق Aegora؟", "سيتم إغلاق علامات التبويب المفتوحة.", "إغلاق", "إلغاء"]
+  })[lang] || ["Close Aegora?", "Open tabs will be closed.", "Close", "Cancel"];
+
+  dialog.showMessageBox(state.win, {
+    type: "question",
+    title: "Aegora",
+    message: copy[0],
+    detail: copy[1],
+    buttons: [copy[2], copy[3]],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  }).then(({ response }) => {
+    if (state.win.isDestroyed()) return;
+    state.closeDialogPending = false;
+    if (response === 0) {
+      state.allowClose = true;
+      state.win.close();
+    } else {
+      state.win.focus();
+    }
+  }).catch(() => {
+    if (state.win.isDestroyed()) return;
+    state.closeDialogPending = false;
+    state.allowClose = true;
+    state.win.close();
+  });
 }
 
 function requestPermission(state, webContents, permission, details, callback) {
@@ -570,8 +635,12 @@ function configureSession(ses, fallbackState) {
     if (legacyTracker) { recordShieldBlock(details.url, true); callback({ cancel: true }); return; }
     if (shieldBlocker) {
       try {
-        const request = fromElectronDetails(details), isTracker = !!shieldPrivacyBlocker?.match(request).match;
-        shieldBlocker.onBeforeRequest(details, (response) => { if (response.cancel || response.redirectURL) recordShieldBlock(details.url, isTracker); callback(response); });
+        // Classify as a tracker only for requests that are actually blocked,
+        // instead of running a second filter match on every request.
+        shieldBlocker.onBeforeRequest(details, (response) => {
+          if (response.cancel || response.redirectURL) { let isTracker = false; try { isTracker = !!shieldPrivacyBlocker?.match(fromElectronDetails(details)).match; } catch {} recordShieldBlock(details.url, isTracker); }
+          callback(response);
+        });
         return;
       } catch {}
     }
@@ -808,10 +877,11 @@ ipcMain.on("wheel", (event, input = {}) => {
   const precise=Math.abs(dx)<80&&Math.abs(dy)<80;
   try{page.focus();page.sendInputEvent({type:"mouseWheel",x:Math.round(x-rect.x),y:Math.round(y-rect.y),deltaX:-dx,deltaY:-dy,wheelTicksX:dx?-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/100)):0,wheelTicksY:dy?-Math.sign(dy)*Math.max(1,Math.round(Math.abs(dy)/100)):0,hasPreciseScrollingDeltas:precise,canScroll:true,modifiers})}catch{}
 });
-ipcMain.on("overlay", (event, visible) => { const state = forSender(event); if (state) { state.overlay = !!visible; if (state.overlay && state.htmlFullscreen === null) state.ui.focus(); layout(state); } });
+ipcMain.on("overlay", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.overlay) return; state.overlay = next; if (state.overlay && state.htmlFullscreen === null) state.ui.focus(); layout(state); });
+ipcMain.on("floating", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.floating) return; state.floating = next; layout(state); });
 ipcMain.on("close", (event, id) => {
   const state = forSender(event), view = state?.views.get(id); if (!view) return;
-  state.win.contentView.removeChildView(view); view.webContents.close(); state.views.delete(id); state.loading.delete(id); state.loadRequestIds.delete(id);
+  state.win.contentView.removeChildView(view); view.webContents.close(); state.views.delete(id); if (state.zTop === `page:${id}`) state.zTop = null; state.loading.delete(id); state.loadRequestIds.delete(id);
   if (state.active === id) state.active = null;
 });
 ipcMain.on("reload", (event, id) => { const view = forSender(event)?.views.get(id); if (view) view.webContents.reload(); });
@@ -820,7 +890,6 @@ ipcMain.on("stopFindInPage", (event, id) => { const view = forSender(event)?.vie
 ipcMain.on("print", (event, id) => { const view = forSender(event)?.views.get(id); if (view) view.webContents.print(); });
 ipcMain.on("newPrivate", (event) => createPrivateWindow(forSender(event)?.profileId||"default"));
 ipcMain.on("openExternal", (event, url) => { if (okUrl(url)) shell.openExternal(url).catch(() => {}); });
-ipcMain.on("closeConfirmed", (event, accepted) => { const state = forSender(event); if (!state) return; state.closeDialogPending = false; if (accepted) { state.allowClose = true; state.win.close(); } else state.win.focus(); });
 ipcMain.on("permissionReply", (event, id, allowed, remember) => {
   const request = pendingPermissions.get(String(id)); if (!request || request.state !== forSender(event)) return;
   resolvePermission(id, allowed, remember);
@@ -860,7 +929,7 @@ function validDownloadPath(filePath) { if (typeof filePath !== "string") return 
 ipcMain.on("dlOpen", (event, filePath) => { const target = validDownloadPath(filePath); if (target) shell.openPath(target); });
 ipcMain.on("dlShow", (event, filePath) => { const target = validDownloadPath(filePath); if (target) shell.showItemInFolder(target); });
 ipcMain.on("dlCancel", (event, id) => { const item = downloadItems.get(String(id)); if (item) item.cancel(); });
-ipcMain.handle("performanceMetrics", (event) => { const state=forSender(event); if(!state)return {processes:[]}; const pids=new Set([process.pid]); try{if(!state.ui.isDestroyed())pids.add(state.ui.getOSProcessId())}catch{} for(const view of state.views.values()){try{if(!view.webContents.isDestroyed())pids.add(view.webContents.getOSProcessId())}catch{}} const processes=app.getAppMetrics().filter(metric=>pids.has(metric.pid)).map(metric=>({pid:metric.pid,type:String(metric.type||"Unknown"),name:String(metric.serviceName||metric.name||metric.type||"Process").slice(0,80),cpuPercent:Number.isFinite(metric.cpu?.percentCPUUsage)?metric.cpu.percentCPUUsage:0,workingSetKB:Number.isFinite(metric.memory?.workingSetSize)?metric.memory.workingSetSize:0})); return {processes,measuredAt:Date.now()}; });ipcMain.handle("diagnostics", (event, data = {}) => { const state=forSender(event); if(!state)return {ok:false}; const count=(value,max)=>Math.max(0,Math.min(max,Number.isFinite(Number(value))?Math.floor(Number(value)):0)); const report={app:app.getVersion(),electron:process.versions.electron,chromium:process.versions.chrome,platform:process.platform,arch:process.arch,privateMode:!!state.privateMode,tabs:count(data.tabs,1000),groups:count(data.groups,30),downloads:count(data.downloads,1000),loadingTabs:count(data.loadingTabs,1000),shieldEnabled:data.shieldEnabled===true,error:String(data.error||"").replace(/[\\r\\n\\t]/g," ").slice(0,200),time:new Date().toISOString()}; clipboard.writeText(JSON.stringify(report,null,2)); return {ok:true}; });
+ipcMain.handle("performanceMetrics", (event) => { const state=forSender(event); if(!state)return {processes:[]}; const pids=new Set([process.pid]); try{if(!state.ui.isDestroyed())pids.add(state.ui.getOSProcessId())}catch{} for(const view of state.views.values()){try{if(!view.webContents.isDestroyed())pids.add(view.webContents.getOSProcessId())}catch{}} const processes=app.getAppMetrics().filter(metric=>pids.has(metric.pid)).map(metric=>({pid:metric.pid,type:String(metric.type||"Unknown"),name:String(metric.serviceName||metric.name||metric.type||"Process").slice(0,80),cpuPercent:Number.isFinite(metric.cpu?.percentCPUUsage)?metric.cpu.percentCPUUsage:0,workingSetKB:Number.isFinite(metric.memory?.workingSetSize)?metric.memory.workingSetSize:0})); return {processes,measuredAt:Date.now()}; });ipcMain.handle("diagnostics", (event, data = {}) => { const state=forSender(event); if(!state)return {ok:false}; const count=(value,max)=>Math.max(0,Math.min(max,Number.isFinite(Number(value))?Math.floor(Number(value)):0)); const report={app:app.getVersion(),electron:process.versions.electron,chromium:process.versions.chrome,platform:process.platform,arch:process.arch,privateMode:!!state.privateMode,tabs:count(data.tabs,1000),groups:count(data.groups,30),downloads:count(data.downloads,1000),loadingTabs:count(data.loadingTabs,1000),shieldEnabled:data.shieldEnabled===true,error:String(data.error||"").replace(/[\r\n\t]/g," ").slice(0,200),time:new Date().toISOString()}; clipboard.writeText(JSON.stringify(report,null,2)); return {ok:true}; });
 ipcMain.handle("info", (event) => ({ name: app.getName(), version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, osVersion: process.getSystemVersion?.() || "", locale: app.getLocale(), privateMode: !!forSender(event)?.privateMode }));
 
 ipcMain.handle("vaultStatus", async (event) => {
@@ -945,7 +1014,7 @@ app.on("second-instance", (_event, argv) => {
 });
 app.on("open-url", (event, url) => { event.preventDefault(); if (mainState && !mainState.ui.isLoading()) send(mainState, "newtab", { url }); else pendingUrls.push(url); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-app.on("before-quit", () => { persistShieldStatsNow(); try { if (vaultClipboardValue && clipboard.readText() === vaultClipboardValue) clipboard.clear(); } catch {} vaultClipboardValue = null; });
+app.on("before-quit", () => { for (const state of windows.values()) state.allowClose = true; persistShieldStatsNow(); try { if (vaultClipboardValue && clipboard.readText() === vaultClipboardValue) clipboard.clear(); } catch {} vaultClipboardValue = null; });
 app.on("activate", () => { if (!BaseWindow.getAllWindows().length) mainState = createWindow(); });
 app.whenReady().then(async () => {
   loadProfileRegistry();

@@ -14,7 +14,7 @@ function openFindBar() {
   findLastQuery = "";
   document.querySelector("#findbar")?.remove();
   document.body.insertAdjacentHTML("beforeend", findBarHTML());
-  A.overlay(true);
+  syncOverlay();
   const input = document.querySelector("#find-query");
   input.focus();
   input.select();
@@ -25,7 +25,7 @@ function closeFindBar() {
   findContextId = null;
   findLastQuery = "";
   document.querySelector("#findbar")?.remove();
-  if (A) A.overlay(false);
+  syncOverlay();
 }
 
 function searchInPage(direction = "next") {

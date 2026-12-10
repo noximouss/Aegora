@@ -213,6 +213,127 @@ svg{transition:transform .25s cubic-bezier(.2,.9,.3,1.4)}.ib{position:relative}.
 @container settings-main (max-width:640px){.extension-hero{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:start;gap:12px;padding:13px}.extension-hero-copy{width:auto;min-width:0;flex:none}.extension-add{grid-column:2;justify-self:start;max-width:100%;margin:0!important;white-space:normal}}
 .about-update-card{grid-column:1/-1}.about-update-card .pill{margin-top:11px;justify-self:start}.update-notice{position:fixed;z-index:180;right:20px;bottom:20px;width:min(420px,calc(100vw - 32px));display:grid;grid-template-columns:38px minmax(0,1fr);align-items:start;gap:12px;padding:15px;border:1px solid color-mix(in srgb,var(--ac) 25%,var(--ln));border-radius:18px;background:color-mix(in srgb,var(--gl2) 94%,var(--base));backdrop-filter:blur(calc(var(--bl) + 16px)) saturate(1.35);-webkit-backdrop-filter:blur(calc(var(--bl) + 16px)) saturate(1.35);box-shadow:0 18px 50px color-mix(in srgb,var(--base) 40%,transparent);opacity:0;transform:translateY(12px) scale(.985);pointer-events:none;transition:opacity .2s ease,transform .24s cubic-bezier(.2,.8,.2,1)}.update-notice.show{opacity:1;transform:none;pointer-events:auto}.update-mark{width:38px;height:38px;display:grid;place-items:center;border-radius:13px;background:color-mix(in srgb,var(--ac) 14%,var(--gl));color:var(--ac)}.update-mark svg{width:20px;height:20px}.update-copy{min-width:0;display:grid;gap:5px}.update-copy>b{font-size:13px;line-height:1.35}.update-copy>small{font-size:11px;line-height:1.45;color:var(--tx2)}.update-progress{height:4px;margin-top:5px;overflow:hidden;border-radius:9px;background:color-mix(in srgb,var(--ac) 14%,var(--gl2))}.update-progress>i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--ac),color-mix(in srgb,var(--ac) 60%,#e36a9b));transition:width .22s ease}.update-notice.ready .update-progress{display:none}.update-actions{display:flex;align-items:center;gap:7px;margin-top:6px}.update-actions .pill{height:34px;min-height:34px;padding:0 12px;font-size:11px}.update-actions .update-later{background:transparent;border:1px solid var(--ln);color:var(--tx2)}
 @media(max-width:560px){.update-notice{right:12px;bottom:12px;width:calc(100vw - 24px)}}@media(prefers-reduced-motion:reduce){.update-notice,.update-progress>i{transition:none}}
+</style>
+<style id="aegora-motion">
+/* ===== Aegora motion system =====
+   One set of curves and durations for the whole interface. Spring for things
+   that appear, soft ease for things that leave or change state. */
+:root{--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.2,.9,.3,1.2);--ease-soft:cubic-bezier(.4,0,.2,1);--t-fast:.16s;--t-med:.24s;--t-slow:.38s}
+::selection{background:color-mix(in srgb,var(--ac) 32%,transparent)}
+
+/* ----- Performance: one blur per surface instead of one per element ----- */
+.tab,.main .row,.main>.it,.fav-actions button{backdrop-filter:none;-webkit-backdrop-filter:none}
+#set{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.quick-scrim{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* ----- Buttons ----- */
+.ib,.it,.eng,.pill{transition:background-color var(--t-fast) ease,color var(--t-fast) ease,transform var(--t-fast) var(--ease-out),box-shadow var(--t-med) ease,opacity var(--t-fast) ease,filter var(--t-fast) ease}
+.ib:active:not(:disabled),.pill:active:not(:disabled),.eng:active{transform:scale(.93)}
+.it:active:not(:disabled){transform:scale(.985)}
+/* Primary pills used to turn grey on hover; keep them accent-coloured. */
+.pill:where(:not(.soft,.danger,.update-later)):hover:not(:disabled){background-color:var(--ac);background-image:radial-gradient(120px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.22),transparent 70%);filter:none;box-shadow:0 6px 18px color-mix(in srgb,var(--ac) 30%,transparent)}
+.pill.soft:hover:not(:disabled){background:color-mix(in srgb,var(--tx) 11%,transparent)}
+.update-actions .update-later:hover:not(:disabled){background:var(--hv)}
+.ib:hover:not(:disabled){background:var(--hv);color:var(--tx)}
+.ib.on{color:var(--ac)}
+.ib.on svg{animation:icon-pop .38s var(--ease-spring)}
+@keyframes icon-pop{40%{transform:scale(1.28)}}
+
+/* ----- Address bar and search box ----- */
+#addr{transition:box-shadow var(--t-med) ease,background-color var(--t-med) ease,transform var(--t-med) var(--ease-out)}
+#addr:focus-within{transform:translateY(-.5px)}
+#lk{animation:fade-scale .3s var(--ease-spring)}
+.sbox{transition:box-shadow var(--t-med) ease,transform var(--t-med) var(--ease-out),background-color var(--t-med) ease}
+.sbox:focus-within{transform:translateY(-1px);background:var(--gl2);box-shadow:var(--sh),0 0 0 3px color-mix(in srgb,var(--ac) 30%,transparent)}
+
+/* ----- Tabs ----- */
+.tab{transition:background-color .2s ease,color .2s ease,box-shadow .25s ease,border-color .2s ease,flex-basis .26s var(--ease-out),transform .18s var(--ease-out)}
+.tab:not(.on):hover{transform:translateY(-1px)}
+.tab:active{transform:scale(.97)}
+.tab.fresh{animation:tab-in .32s var(--ease-spring)}
+.tab.activated{animation:tab-activate .34s var(--ease-spring)}
+.tab.closing{animation:tout .2s var(--ease-soft) forwards}
+.tab .logoimg,.tab img{transition:opacity .2s ease}
+.tab-group-head{transition:background-color .18s,border-color .18s,transform .16s var(--ease-out)}
+.tab-group-head:active{transform:scale(.95)}
+@keyframes tab-in{from{opacity:0;transform:translateY(6px) scale(.88)}}
+@keyframes tab-activate{0%{transform:scale(.96)}60%{transform:scale(1.015)}}
+
+/* ----- Internal pages: animate only right after switching ----- */
+.start>*{animation:none}
+#view.sw .start>*{animation:up .5s var(--ease-out) backwards}
+#view.sw .start>:nth-child(2){animation-delay:.05s}#view.sw .start>:nth-child(3){animation-delay:.1s}#view.sw .start>:nth-child(4){animation-delay:.15s}#view.sw .start>:nth-child(5){animation-delay:.2s}
+body.setup-active #view.sw .start>*{animation:none!important}
+.lib .it{animation:none}
+#view.sw>*{animation:fin .3s var(--ease-out)}
+#view.sw .lib .it,#view.sw .pw-card,#view.sw .lib .box>*{animation:fin .32s var(--ease-out) backwards}
+#view.sw .lib .it:nth-child(2),#view.sw .pw-card:nth-child(2){animation-delay:.025s}#view.sw .lib .it:nth-child(3),#view.sw .pw-card:nth-child(3){animation-delay:.05s}#view.sw .lib .it:nth-child(4),#view.sw .pw-card:nth-child(4){animation-delay:.075s}#view.sw .lib .it:nth-child(5),#view.sw .pw-card:nth-child(5){animation-delay:.1s}#view.sw .lib .it:nth-child(6),#view.sw .pw-card:nth-child(6){animation-delay:.125s}#view.sw .lib .it:nth-child(7),#view.sw .pw-card:nth-child(7){animation-delay:.15s}#view.sw .lib .it:nth-child(8),#view.sw .pw-card:nth-child(8){animation-delay:.175s}#view.sw .lib .it:nth-child(9),#view.sw .pw-card:nth-child(9){animation-delay:.2s}#view.sw .lib .it:nth-child(n+10),#view.sw .pw-card:nth-child(n+10){animation-delay:.22s}
+.fav .ic{transition:transform .26s var(--ease-spring),box-shadow .26s ease}
+.fav:hover .ic{box-shadow:0 10px 24px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35)}
+.fav:active .ic{transform:scale(.93)}
+.card,.ext .card{animation:dlg-in .36s var(--ease-spring) both}
+
+/* ----- Popovers and menus ----- */
+.pop{transition:opacity .18s ease,transform .26s var(--ease-spring);box-shadow:0 18px 50px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.22)}
+#tabContext{animation:pop-in .24s var(--ease-spring)}
+#tabContext.leaving{animation:pop-out .14s var(--ease-soft) forwards;pointer-events:none}
+@keyframes pop-in{from{opacity:0;transform:translateY(-6px) scale(.94)}}
+@keyframes pop-out{to{opacity:0;transform:translateY(-4px) scale(.96)}}
+
+/* ----- Dialogs ----- */
+.dlg{animation:scrim-in .2s ease both}
+.dlg>form,.dlg>section{border:1px solid var(--ln);box-shadow:0 28px 80px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22);animation:dlg-in .32s var(--ease-spring) both}
+.dlg.leaving{animation:scrim-out .2s ease forwards;pointer-events:none}
+.dlg.leaving>form,.dlg.leaving>section{animation:dlg-out .18s var(--ease-soft) forwards}
+.dlg input:not([type=checkbox]):not([type=radio]){transition:box-shadow var(--t-fast) ease,background-color var(--t-fast) ease}
+.dlg input:not([type=checkbox]):not([type=radio]):focus{outline:0;background:var(--gl);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 26%,transparent)}
+@keyframes scrim-in{from{background-color:transparent}}
+@keyframes scrim-out{to{background-color:transparent}}
+@keyframes dlg-in{from{opacity:0;transform:translateY(12px) scale(.955)}}
+@keyframes dlg-out{to{opacity:0;transform:translateY(8px) scale(.97)}}
+
+/* ----- Settings sheet ----- */
+.sheet{transition:transform .34s var(--ease-spring),opacity .22s ease;opacity:0}
+#set.show .sheet{opacity:1}
+#set:not(.show) .sheet{transform:translateY(10px) scale(.96)}
+.main.sw{animation:none}
+.main.sw>*{animation:fin .3s var(--ease-out) backwards}
+.main.sw>:nth-child(2){animation-delay:.03s}.main.sw>:nth-child(3){animation-delay:.06s}.main.sw>:nth-child(4){animation-delay:.09s}.main.sw>:nth-child(5){animation-delay:.12s}.main.sw>:nth-child(6){animation-delay:.15s}.main.sw>:nth-child(7){animation-delay:.18s}.main.sw>:nth-child(n+8){animation-delay:.2s}
+.side .it.on{transition:background-color .22s ease,color .22s ease,box-shadow .3s ease,transform .18s var(--ease-out)}
+.main .row{transition:border-color .18s ease,background-color .18s ease}
+.main .row:hover{border-color:color-mix(in srgb,var(--ac) 22%,var(--ln))}
+.sw2{transition:background-color .22s ease,box-shadow .22s ease}
+.sw2:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 16%,transparent)}
+.sw2 i{transition:transform .26s var(--ease-spring),width .18s ease}
+.sw2:active i{width:26px}
+.sw2.on:active i{transform:translateX(14px)}
+.c{transition:transform .2s var(--ease-spring),box-shadow .2s ease}
+.seg button{transition:background-color .2s ease,color .2s ease,box-shadow .2s ease}
+.about-card,.perf-card,.profile-card,.extension-card,.space-card,.setup-option{transition:border-color .18s ease,transform .2s var(--ease-out),box-shadow .2s ease,background-color .18s ease}
+.about-card:hover,.perf-card:hover,.space-card:hover,.setup-option:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--ac) 26%,var(--ln))}
+
+/* ----- Toast, badge, find bar ----- */
+#toast{position:fixed;left:50%;top:62px;z-index:70;max-width:calc(100vw - 32px);padding:9px 18px;border-radius:99px;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,-12px) scale(.94);transition:opacity .2s ease,transform .32s var(--ease-spring),visibility 0s linear .32s}
+#toast.show{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity .2s ease,transform .32s var(--ease-spring),visibility 0s}
+.badge{animation:badge-in .42s var(--ease-spring)}
+@keyframes badge-in{0%{transform:scale(0)}60%{transform:scale(1.35)}}
+#findbar{animation:find-in .28s var(--ease-spring);box-shadow:0 16px 44px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.22)}
+#findbar.leaving{animation:find-out .16s var(--ease-soft) forwards;pointer-events:none}
+#findbar .find-input #find-count{transition:opacity .15s ease}
+@keyframes find-in{from{opacity:0;transform:translateY(-10px) scale(.96)}}
+@keyframes find-out{to{opacity:0;transform:translateY(-8px) scale(.97)}}
+@keyframes fade-scale{from{opacity:0;transform:scale(.9)}}
+
+/* ----- Quick panel ----- */
+.quick-result{transition:background-color .15s ease,transform .15s var(--ease-out)}
+.quick-result:hover,.quick-result:focus{transform:translateX(2px)}
+.quick-input{transition:border-color .18s ease,box-shadow .18s ease}
+.quick-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+
+/* ----- Update notice ----- */
+.update-notice.show .update-mark svg{animation:icon-pop .5s .1s var(--ease-spring) backwards}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#toast.show,#set.show .sheet{opacity:1}}
 </style></head>
 <body>
 <div id="startup" aria-hidden="false"><div class="startup-card g"><img class="startup-mark" src="assets/aegora-mark.png" alt=""><div class="startup-word">Aegora</div><span class="startup-loader"><i></i></span></div></div><div id="app" class="ui">
@@ -228,4 +349,4 @@ svg{transition:transform .25s cubic-bezier(.2,.9,.3,1.4)}.ib{position:relative}.
 </div>
 <aside id="updateNotice" class="update-notice ui" aria-live="polite" aria-atomic="true"><span id="updateNoticeIcon" class="update-mark"></span><div class="update-copy"><b id="updateHeading"></b><small id="updateMessage"></small><div class="update-progress"><i id="updateProgressBar"></i></div><div class="update-actions"><button id="updateInstall" class="pill" data-a="updateInstall">Restart and update</button><button id="updateDismiss" class="pill update-later" data-a="updateDismiss">Later</button></div></div></aside>
 <input type="file" id="imp" accept=".json,application/json" hidden><input type="file" id="syncimp" accept=".aegora-sync,.json,application/json" hidden><input type="file" id="wpf" accept="image/*" hidden><div id="set"><div class="sheet g ui"><div class="side" id="side"></div><div class="main" id="main"></div></div></div>
-<script src="find.js"></script><script src="vault.js"></script><script src="sync.js"></script><script src="locales.js"></script><script src="tab-groups.js"></script><script src="profile-utils.js"></script><script src="renderer.js"></script></body></html>
+<script src="find.js"></script><script src="vault.js"></script><script src="sync.js"></script><script src="locales.js"></script><script src="tab-groups.js"></script><script src="profile-utils.js"></script><script src="renderer.js"></script><script src="ux.js"></script></body></html>

@@ -1,8 +1,13 @@
 # Aegora
 
-> **Stable release:** Aegora 0.13.0.
+> **Stable release:** Aegora 0.13.1.
 
 Aegora is a desktop browser built with Electron and Chromium. It adds native browser tabs, privacy controls, site permissions, downloads, session restore, page search, and a local password vault.
+
+## What is new in 0.13.1
+
+- Fixed close confirmation handling so it remains responsive over websites and the browser can exit reliably.
+- Reduced unnecessary browser interface redraws during page navigation and download progress updates.
 
 ## What is new in 0.13.0
 
