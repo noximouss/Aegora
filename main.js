@@ -32,12 +32,20 @@ let permissionId = 0;
 let vaultClipboardValue = null;
 let vaultClipboardGeneration = 0;
 let shieldBlocker = null, shieldPrivacyBlocker = null, shieldUpdatedAt = null, shieldUpdatePromise = null;
+let internalNetworkSession = null;
 let shieldCosmeticIpcRegistered = false;
 const shieldLists = ["https://easylist.to/easylist/easylist.txt", "https://easylist.to/easylist/easyprivacy.txt"];
 const shieldStats = { blockedRequests: 0, blockedDomains: new Set(), trackerRequests: 0, trackerDomains: new Set() };
 let shieldStatsSaveQueued = false;
 let autoUpdater = null, updateCheckPromise = null, lastUpdateCheckAt = 0;
 let updateStatus = { status: "idle" };
+
+function internalFetch(url, options) {
+  // Keep browser-owned requests out of Node's undici and out of the user's
+  // browsing session, cookies, and Shield webRequest filters.
+  if (!internalNetworkSession) internalNetworkSession = session.fromPartition("aegora-internal-network", { cache: false });
+  return internalNetworkSession.fetch(url, options);
+}
 
 function profilesFilePath() { return path.join(app.getPath("userData"), "profiles.json"); }
 function saveProfileRegistry() {
@@ -196,7 +204,9 @@ async function updateShieldFilters() {
   if (shieldUpdatePromise) return shieldUpdatePromise;
   shieldUpdatePromise = (async () => {
     const texts = await Promise.all(shieldLists.map(async (url) => {
-      const response = await fetch(url, { headers: { "user-agent": `Aegora Shield/${app.getVersion()}` }, signal: AbortSignal.timeout(30000) });
+      // Use Chromium's network stack here. Node's built-in fetch uses undici,
+      // which can assert in its TLS parser on some Windows network failures.
+      const response = await internalFetch(url, { headers: { "user-agent": `Aegora Shield/${app.getVersion()}` }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30000) });
       if (!response.ok) throw new Error(`Filter download failed (${response.status})`);
       const text = await response.text(); if (text.length < 10000) throw new Error("Filter list is unexpectedly small"); return text;
     }));
@@ -798,7 +808,7 @@ ipcMain.handle("searchSuggestions",async(event,rawQuery,engineId,rawLocale)=>{
   const url=suggestionRequestUrl(String(engineId||""),query,locale);if(!url)return [];
   const controller=new AbortController(),request={controller};pendingSearchSuggestions.set(senderId,request);const timeout=setTimeout(()=>controller.abort(),2400);timeout.unref?.();
   try{
-    const response=await fetch(url,{signal:controller.signal,redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",headers:{accept:"application/json,text/plain;q=0.9","user-agent":`Aegora/${app.getVersion()}`}});
+    const response=await internalFetch(url,{signal:controller.signal,redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",headers:{accept:"application/json,text/plain;q=0.9","user-agent":`Aegora/${app.getVersion()}`}});
     if(!response.ok)return [];
     const declaredLength=Number(response.headers.get("content-length")||0);if(declaredLength>80000)return [];
     if(!response.body)return [];
