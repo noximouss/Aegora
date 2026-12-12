@@ -67,7 +67,7 @@ input[type=range]{accent-color:var(--ac)}
 svg{transition:transform .25s cubic-bezier(.2,.9,.3,1.4)}.ib{position:relative}.pill.soft{background:var(--hv);color:var(--tx)}
 .tab .x svg,.rm svg{width:12px;height:12px;stroke-width:2.2}.tab .x,.fav .rm{display:grid;place-items:center;padding:0}
 .ib.on svg{fill:currentColor}.badge{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 2px var(--gl2);display:none}
-[data-a=set]:hover svg,[data-a=rel]:hover svg{transform:rotate(60deg)}[data-a=new]:hover svg,.tab .x:hover svg,.rm:hover svg{transform:rotate(90deg)}[data-a=back]:hover svg{transform:translateX(-2px)}[data-a=fwd]:hover svg{transform:translateX(2px)}[data-a=pdl]:hover svg{transform:translateY(2px)}.it:hover>svg{transform:scale(1.12)}
+[data-a=set]:not(.a-rot):hover svg,[data-a=rel]:not(.a-spin):not(.a-loop):hover svg{transform:rotate(60deg)}[data-a=new]:hover svg,.tab .x:hover svg,.rm:hover svg{transform:rotate(90deg)}[data-a=back]:not(.a-nl):hover svg{transform:translateX(-2px)}[data-a=fwd]:not(.a-nr):hover svg{transform:translateX(2px)}[data-a=pdl]:not(.a-bounce):hover svg{transform:translateY(2px)}.it:not([data-a=set]):not([data-a=rel]):not([data-a=new]):not([data-a=back]):not([data-a=fwd]):not([data-a=pdl]):not(.a-spin):not(.a-loop):not(.a-nl):not(.a-nr):not(.a-pop):not(.a-bounce):not(.a-rot):hover>svg{transform:scale(1.12)}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes nl{40%{transform:translateX(-5px)}}@keyframes nr{40%{transform:translateX(5px)}}@keyframes pop{40%{transform:scale(1.4)}}@keyframes bounce{40%{transform:translateY(4px)}}@keyframes rot{to{transform:rotate(90deg)}}@keyframes tin{from{opacity:0;transform:scale(.85)}}
 .a-spin svg{animation:spin .6s cubic-bezier(.3,.7,.2,1)}.a-loop svg{animation:spin .8s linear infinite}.a-nl svg{animation:nl .35s}.a-nr svg{animation:nr .35s}.a-pop svg{animation:pop .4s cubic-bezier(.2,.9,.3,1.4)}.a-bounce svg{animation:bounce .45s}.a-rot svg{animation:rot .3s}.tab.fresh{animation:tin .25s cubic-bezier(.2,.9,.3,1.2)}
 .spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--hv);border-top-color:var(--ac);animation:spin .7s linear infinite;margin:0 9px}
@@ -336,6 +336,11 @@ body.setup-active #view.sw .start>*{animation:none!important}
 .update-notice.show .update-mark svg{animation:icon-pop .5s .1s var(--ease-spring) backwards}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#toast.show,#set.show .sheet{opacity:1}}
+
+@keyframes tab-close-soft{to{opacity:0;transform:translateY(2px) scale(.93)}}
+.tab.closing{animation:tab-close-soft .19s var(--ease-soft) forwards;pointer-events:none;overflow:hidden}
+.tab.fresh,.tab.activated,.tab.closing{transition-property:background-color,color,box-shadow,border-color,flex-basis}
+.a-spin svg,.a-loop svg,.a-nl svg,.a-nr svg,.a-pop svg,.a-bounce svg,.a-rot svg{transition:none!important}
 </style></head>
 <body>
 <div id="startup" aria-hidden="false"><div class="startup-card g"><img class="startup-mark" src="assets/aegora-mark.png" alt=""><div class="startup-word">Aegora</div><span class="startup-loader"><i></i></span></div></div><div id="app" class="ui">
