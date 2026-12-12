@@ -1,7 +1,7 @@
 {
   "name": "aegora",
   "productName": "Aegora",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "description": "Aegora — a minimal, glassy desktop browser built on Chromium",
   "main": "main.js",
   "author": "Aegora",
