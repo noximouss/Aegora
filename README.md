@@ -1,8 +1,23 @@
 # Aegora
 
-> **Stable release:** Aegora 0.13.2.
+> **Stable release:** Aegora 0.13.6.
 
 Aegora is a desktop browser built with Electron and Chromium. It adds native browser tabs, privacy controls, site permissions, downloads, session restore, page search, and a local password vault.
+
+## What is new in 0.13.6
+
+- Smoothed browser motion: removed overshooting easing, stopped competing tab width/position animations, and batched tab-strip measurements to avoid layout churn.
+- Reduced repaint cost by keeping blur on the main glass surfaces instead of repeating it on every small row and button.
+- Expanded website content to the window edges below the browser controls and removed its inset border and rounded mask.
+- Kept Settings cards at a consistent full panel width and reset their scroll position each time Settings opens.
+- Restored the missing puzzle-piece icon used by the Extensions section and its empty state.
+- Added a one-window recovery option that temporarily unloads extensions without changing the profile’s extension settings.
+- Added per-site Aegora Shield exceptions, with a visible list and remove controls. Exceptions are stored locally with profile settings.
+- Expanded copied diagnostics with recovery state and GPU compositing status; reports still omit page URLs, titles, cookies, and passwords.
+
+## What is new in 0.13.5
+
+- Refined browser interface motion and tab-strip updates.
 
 ## What is new in 0.13.2
 
@@ -41,13 +56,15 @@ Aegora is a desktop browser built with Electron and Chromium. It adds native bro
 
 ## Screenshots
 
+![Aegora Extensions settings with the restored puzzle icon](docs/screenshots/Aegora-0.13.6-extensions.jpg)
+
 ![Aegora home screen](docs/screenshots/Aegora-0.13.2-home.jpg)
 
 ![Aegora update settings](docs/screenshots/Aegora-0.13.2-updates.jpg)
 
 ## Build
 
-Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.2` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
+Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.6` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
 
 ## Features
 

@@ -351,7 +351,7 @@ function layout(state) {
         try { view.setBorderRadius(0); } catch {}
       } else {
         view.setBounds(state.rect);
-        try { view.setBorderRadius(14); } catch {}
+        try { view.setBorderRadius(0); } catch {}
       }
     }
   }
@@ -360,14 +360,22 @@ function layout(state) {
 function showRecoveryPrompt(state, reason) {
   if (state.win.isDestroyed() || state.recoveryPromptOpen) return;
   state.recoveryPromptOpen = true;
+  let availableExtensions = [];
+  try {
+    availableExtensions = state.privateMode ? [] : (state.session.extensions.getAllExtensions() || []);
+  } catch {}
+  const canStartWithoutExtensions = availableExtensions.length > 0;
+  const buttons = canStartWithoutExtensions
+    ? ["Повторить запуск", "Запустить без расширений", "Закрыть"]
+    : ["Повторить запуск", "Закрыть"];
   dialog.showMessageBox(state.win, {
     type: "error",
     title: "Aegora",
     message: "Aegora не удалось запустить.",
-    detail: `Интерфейс не ответил после автоматической попытки восстановления (${reason}). Можно повторить запуск или закрыть окно.`,
-    buttons: ["Повторить запуск", "Закрыть"],
+    detail: `Интерфейс не ответил после автоматической попытки восстановления (${reason}). Можно повторить запуск${canStartWithoutExtensions ? ", временно отключить расширения для проверки" : ""} или закрыть окно.`,
+    buttons,
     defaultId: 0,
-    cancelId: 1,
+    cancelId: buttons.length - 1,
     noLink: true
   }).then(({ response }) => {
     state.recoveryPromptOpen = false;
@@ -375,6 +383,13 @@ function showRecoveryPrompt(state, reason) {
     if (response === 0) {
       state.uiRecoveryCount = 0;
       recoverUi(state, "manual-retry");
+    } else if (canStartWithoutExtensions && response === 1) {
+      for (const extension of availableExtensions) {
+        try { state.session.extensions.removeExtension(extension.id); } catch {}
+      }
+      state.safeMode = true;
+      state.uiRecoveryCount = 0;
+      recoverUi(state, "safe-mode-no-extensions");
     } else {
       state.allowClose = true;
       state.win.close();
@@ -384,6 +399,8 @@ function showRecoveryPrompt(state, reason) {
 
 function recoverUi(state, reason) {
   if (!state || state.win.isDestroyed() || state.allowClose || state.recovering) return;
+  state.lastRecoveryReason = String(reason || "unknown").slice(0, 80);
+  state.lastRecoveryAt = Date.now();
   clearTimeout(state.uiStartupTimer);
   clearTimeout(state.uiUnresponsiveTimer);
   if (state.uiRecoveryCount >= 1) {
@@ -394,7 +411,9 @@ function recoverUi(state, reason) {
   state.recovering = true;
   state.uiReady = false;
   layout(state);
-  state.ui.loadFile(path.join(__dirname, "renderer", "index.html"), { query: { recover: "1" } }).catch(() => {
+  const query = { recover: "1" };
+  if (state.safeMode) query.safe = "1";
+  state.ui.loadFile(path.join(__dirname, "renderer", "index.html"), { query }).catch(() => {
     state.recovering = false;
     showRecoveryPrompt(state, reason);
   });
@@ -459,8 +478,8 @@ function wire(state, id, wc) {
   });
   wc.on("enter-html-full-screen", () => { state.htmlFullscreen=id; state.htmlOwnsFullscreen=!state.win.isFullScreen(); if(state.htmlOwnsFullscreen) state.win.setFullScreen(true); layout(state); });
   wc.on("leave-html-full-screen", () => { if(state.htmlFullscreen!==id)return; state.htmlFullscreen=null; const exitWindow=state.htmlOwnsFullscreen; state.htmlOwnsFullscreen=false; if(exitWindow&&state.win.isFullScreen()) state.win.setFullScreen(false); layout(state); });
-  wc.on("did-navigate", (_event, url) => emit({ nav: 1, url, title: wc.getTitle() }));
-  wc.on("did-navigate-in-page", (_event, url, isMainFrame) => { if (isMainFrame) { emit({ nav: 1, url, title: wc.getTitle() }); maybeAutofillSavedLogin(state,id); } });
+  wc.on("did-navigate", (_event, url) => { recordWebContentsHost(state,wc,url); emit({ nav: 1, url, title: wc.getTitle() }); });
+  wc.on("did-navigate-in-page", (_event, url, isMainFrame) => { if (isMainFrame) { recordWebContentsHost(state,wc,url); emit({ nav: 1, url, title: wc.getTitle() }); maybeAutofillSavedLogin(state,id); } });
   wc.on("page-title-updated", (_event, title) => emit({ title }));
   wc.on("audio-state-changed", () => emit({ audio: wc.isCurrentlyAudible() }));
   emit({ audio: wc.isCurrentlyAudible() });
@@ -468,11 +487,13 @@ function wire(state, id, wc) {
   wc.on("found-in-page", (_event, result) => send(state, "findResult", { id, result }));
   wc.on("did-fail-load", (_event, code, description, url, isMainFrame) => { if (isMainFrame && code !== -3) { state.loading.delete(id); send(state, "tab", { id, fail: description, url, loading: false }); } });
   wc.on("will-navigate", (event, url) => {
-    if (okUrl(url) || /^blob:/i.test(url) || url === "about:blank") return;
+    if (okUrl(url)) { recordWebContentsHost(state,wc,url); return; }
+    if (/^blob:/i.test(url) || url === "about:blank") return;
     event.preventDefault();
   });
   wc.on("will-redirect", (event, url, _isInPlace, isMainFrame) => {
     if (isMainFrame && !okUrl(url)) event.preventDefault();
+    else if(isMainFrame)recordWebContentsHost(state,wc,url);
   });
   wc.setWindowOpenHandler(({ url }) => { if (okUrl(url)) send(state, "newtab", { url }); return { action: "deny" }; });
   wc.on("before-input-event", keys(state, wc));
@@ -488,6 +509,7 @@ function wire(state, id, wc) {
   contentOwners.set(wc.id, state);
   wc.once("destroyed", () => {
     contentOwners.delete(wc.id);
+    state.siteByContents.delete(wc.id);
     for (const [permissionId, request] of pendingPermissions) if (request.webContents === wc) resolvePermission(permissionId, false);
   });
 }
@@ -498,7 +520,7 @@ function getView(state, id) {
   view = new WebContentsView({ webPreferences: { session: state.session, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, spellcheck: true } });
   state.views.set(id, view);
   state.win.contentView.addChildView(view, 0);
-  try { view.setBorderRadius(14); } catch {}
+  try { view.setBorderRadius(0); } catch {}
   wire(state, id, view.webContents);
   return view;
 }
@@ -523,7 +545,7 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   const [width, height] = win.getContentSize();
   uiView.setBounds({ x: 0, y: 0, width, height });
   win.contentView.addChildView(uiView);
-  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), loading: new Map(), loadRequestIds: new Map(), autofillTimers: new Map(), autofillEpochs: new Map(), autofillAttempts: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, floating: false, zTop: "ui", rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, closeDialogPending: false, language: "en", tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, tabCrashRetries: new Map() };
+  const state = { win, uiView, ui: uiView.webContents, session: ses, privateMode, profileId, views: new Map(), siteByContents: new Map(), shieldExceptions: new Set(), loading: new Map(), loadRequestIds: new Map(), autofillTimers: new Map(), autofillEpochs: new Map(), autofillAttempts: new Map(), extensionSelections: new Map(), extensionsReady: Promise.resolve(), permissions: privateMode ? new Map() : permissionsForProfile(profileId), permissionRequests: new Set(), active: null, overlay: false, floating: false, zTop: "ui", rect: { x: 0, y: 0, width: 0, height: 0 }, allowClose: false, closeDialogPending: false, language: "en", tracking: false, htmlFullscreen: null, htmlOwnsFullscreen: false, manualFullscreen: false, uiReady: false, uiRecoveryCount: 0, uiStartupTimer: null, uiUnresponsiveTimer: null, recoveryPromptOpen: false, recovering: false, safeMode: false, lastRecoveryReason: "", lastRecoveryAt: null, tabCrashRetries: new Map() };
   windows.set(state.ui.id, state);
   contentOwners.set(state.ui.id, state);
   if (!privateMode) for (const other of windows.values()) if (other !== state && !other.privateMode) send(other, "profilesChanged", {});
@@ -660,6 +682,8 @@ function resolvePermission(id, allowed, remember = false) {
 const trackerHosts = ["doubleclick.net", "googlesyndication.com", "google-analytics.com", "googletagmanager.com", "connect.facebook.net", "hotjar.com", "clarity.ms", "segment.io", "adsrvr.org", "adnxs.com", "adservice.google.com", "amazon-adsystem.com", "criteo.com", "demdex.net", "everesttech.net", "scorecardresearch.com", "taboola.com", "outbrain.com", "rubiconproject.com", "openx.net", "pubmatic.com", "quantserve.com", "mixpanel.com", "amplitude.com", "branch.io", "newrelic.com", "nr-data.net", "smartadserver.com", "bidswitch.net", "lijit.com"];
 const trackerAllowedHosts = ["pixelya.fun", "challenges.cloudflare.com", "challenges.cloudflare.net", "challenges.cloudflareinsights.com"];
 function hostMatches(host, root) { return host === root || host.endsWith(`.${root}`); }
+function recordWebContentsHost(state, webContents, value) { try { const url = new URL(value); if (url.protocol === "http:" || url.protocol === "https:") state.siteByContents.set(webContents.id, url.hostname.toLowerCase().replace(/\.$/, "")); } catch {} }
+function normalizeShieldSite(value) { if (typeof value !== "string" || value.length > 253) return null; const host = value.trim().toLowerCase().replace(/\.$/, ""); if (!host || !/^[a-z0-9.-]+$/.test(host) || host.includes("..")) return null; try { return new URL(`https://${host}`).hostname === host ? host : null; } catch { return null; } }
 
 function configureShieldCosmetics(ses) {
   if (!shieldBlocker?.config?.loadCosmeticFilters) return;
@@ -700,7 +724,10 @@ function configureSession(ses, fallbackState) {
     try { host = new URL(details.url).hostname.toLowerCase(); } catch {}
     const allowed = trackerAllowedHosts.some((root) => hostMatches(host, root));
     const legacyTracker = trackerHosts.some((root) => hostMatches(host, root));
-    if (!state?.tracking || allowed) { callback({}); return; }
+    const siteHost = state?.siteByContents.get(details.webContentsId) || "";
+    let siteException = false;
+    if (siteHost && state?.shieldExceptions?.size) for (const root of state.shieldExceptions) if (hostMatches(siteHost, root)) { siteException = true; break; }
+    if (!state?.tracking || allowed || siteException) { callback({}); return; }
     if (legacyTracker) { recordShieldBlock(details.url, true); callback({ cancel: true }); return; }
     if (shieldBlocker) {
       try {
@@ -928,6 +955,7 @@ ipcMain.on("show", (event, id, rect, url, force) => {
 ipcMain.on("navigate", (event, id, url, force = false) => {
   const state = forSender(event); if (!state || !okUrl(url)) return;
   const wc = getView(state, id).webContents;
+  recordWebContentsHost(state,wc,url);
   if (!force && same(wc.getURL(), url)) return;
   if (wc.isLoading() && state.loading.get(id) === url) return;
   loadPageAfterExtensions(state,id,wc,url);
@@ -981,6 +1009,7 @@ ipcMain.handle("clearData", async (event, origin) => {
   } catch { return { ok: false }; }
 });
 ipcMain.on("setTracking", (event, enabled) => { const state = forSender(event); if (state) state.tracking = !!enabled; });
+ipcMain.on("setShieldSites", (event, hosts) => { const state=forSender(event); if(!state||!Array.isArray(hosts))return; state.shieldExceptions=new Set(hosts.slice(0,100).map(normalizeShieldSite).filter(Boolean)); });
 ipcMain.on("setLanguage", (event, language) => { const state = forSender(event); if (!state || typeof language !== "string" || !/^[a-z]{2,3}(?:-[A-Z0-9]{2,3})?$/.test(language)) return; state.language = language; try { state.session.setSpellCheckerLanguages([language, language.split("-")[0]]); } catch {} });
 ipcMain.handle("savePage", async (event, id) => {
   const state = forSender(event), view = state?.views.get(id); if (!view) return { ok: false };
@@ -1000,8 +1029,8 @@ function validDownloadPath(filePath) { if (typeof filePath !== "string") return 
 ipcMain.on("dlOpen", (event, filePath) => { if (!forSender(event)) return; const target = validDownloadPath(filePath); if (target) shell.openPath(target); });
 ipcMain.on("dlShow", (event, filePath) => { if (!forSender(event)) return; const target = validDownloadPath(filePath); if (target) shell.showItemInFolder(target); });
 ipcMain.on("dlCancel", (event, id) => { if (!forSender(event)) return; const item = downloadItems.get(String(id)); if (item) item.cancel(); });
-ipcMain.handle("performanceMetrics", (event) => { const state=forSender(event); if(!state)return {processes:[]}; const pids=new Set([process.pid]); try{if(!state.ui.isDestroyed())pids.add(state.ui.getOSProcessId())}catch{} for(const view of state.views.values()){try{if(!view.webContents.isDestroyed())pids.add(view.webContents.getOSProcessId())}catch{}} const processes=app.getAppMetrics().filter(metric=>pids.has(metric.pid)).map(metric=>({pid:metric.pid,type:String(metric.type||"Unknown"),name:String(metric.serviceName||metric.name||metric.type||"Process").slice(0,80),cpuPercent:Number.isFinite(metric.cpu?.percentCPUUsage)?metric.cpu.percentCPUUsage:0,workingSetKB:Number.isFinite(metric.memory?.workingSetSize)?metric.memory.workingSetSize:0})); return {processes,measuredAt:Date.now()}; });ipcMain.handle("diagnostics", (event, data = {}) => { const state=forSender(event); if(!state)return {ok:false}; const count=(value,max)=>Math.max(0,Math.min(max,Number.isFinite(Number(value))?Math.floor(Number(value)):0)); const report={app:app.getVersion(),electron:process.versions.electron,chromium:process.versions.chrome,platform:process.platform,arch:process.arch,privateMode:!!state.privateMode,tabs:count(data.tabs,1000),groups:count(data.groups,30),downloads:count(data.downloads,1000),loadingTabs:count(data.loadingTabs,1000),shieldEnabled:data.shieldEnabled===true,error:String(data.error||"").replace(/[\r\n\t]/g," ").slice(0,200),time:new Date().toISOString()}; clipboard.writeText(JSON.stringify(report,null,2)); return {ok:true}; });
-ipcMain.handle("info", (event) => ({ name: app.getName(), version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, osVersion: process.getSystemVersion?.() || "", locale: app.getLocale(), privateMode: !!forSender(event)?.privateMode, updatesEnabled: !!autoUpdater, updateChannel: /-alpha(?:\.|$)/i.test(app.getVersion()) ? "alpha" : "stable" }));
+ipcMain.handle("performanceMetrics", (event) => { const state=forSender(event); if(!state)return {processes:[]}; const pids=new Set([process.pid]); try{if(!state.ui.isDestroyed())pids.add(state.ui.getOSProcessId())}catch{} for(const view of state.views.values()){try{if(!view.webContents.isDestroyed())pids.add(view.webContents.getOSProcessId())}catch{}} const processes=app.getAppMetrics().filter(metric=>pids.has(metric.pid)).map(metric=>({pid:metric.pid,type:String(metric.type||"Unknown"),name:String(metric.serviceName||metric.name||metric.type||"Process").slice(0,80),cpuPercent:Number.isFinite(metric.cpu?.percentCPUUsage)?metric.cpu.percentCPUUsage:0,workingSetKB:Number.isFinite(metric.memory?.workingSetSize)?metric.memory.workingSetSize:0})); return {processes,measuredAt:Date.now()}; });ipcMain.handle("diagnostics", (event, data = {}) => { const state=forSender(event); if(!state)return {ok:false}; const count=(value,max)=>Math.max(0,Math.min(max,Number.isFinite(Number(value))?Math.floor(Number(value)):0)); let gpuCompositing="unknown";try{gpuCompositing=String(app.getGPUFeatureStatus()?.gpu_compositing||"unknown").slice(0,40)}catch{} const report={app:app.getVersion(),electron:process.versions.electron,chromium:process.versions.chrome,platform:process.platform,arch:process.arch,gpuCompositing,safeMode:!!state.safeMode,lastRecoveryReason:String(state.lastRecoveryReason||"").slice(0,80),lastRecoveryAt:state.lastRecoveryAt?new Date(state.lastRecoveryAt).toISOString():null,privateMode:!!state.privateMode,tabs:count(data.tabs,1000),groups:count(data.groups,30),downloads:count(data.downloads,1000),loadingTabs:count(data.loadingTabs,1000),shieldEnabled:data.shieldEnabled===true,error:String(data.error||"").replace(/[\r\n\t]/g," ").slice(0,200),time:new Date().toISOString()}; clipboard.writeText(JSON.stringify(report,null,2)); return {ok:true}; });
+ipcMain.handle("info", (event) => { const state=forSender(event); return { name: app.getName(), version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, osVersion: process.getSystemVersion?.() || "", locale: app.getLocale(), privateMode: !!state?.privateMode, safeMode: !!state?.safeMode, updatesEnabled: !!autoUpdater, updateChannel: /-alpha(?:\.|$)/i.test(app.getVersion()) ? "alpha" : "stable" }; });
 
 ipcMain.handle("vaultStatus", async (event) => {
   if (!forSender(event)) return { available: false, count: 0 };

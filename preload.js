@@ -17,6 +17,6 @@ contextBridge.exposeInMainWorld("aegora", {
   vaultSave: entry => r.invoke("vaultSave", entry), vaultDelete: id => r.invoke("vaultDelete", id), vaultCopy: (id, field) => r.invoke("vaultCopy", id, field), vaultFill: (tabId, id) => r.invoke("vaultFill", tabId, id),
   privateWindow: () => r.send("newPrivate"), openExternal: url => r.send("openExternal", url),
   replyPermission: (id, allowed, remember) => r.send("permissionReply", id, allowed, remember),
-  tracking: enabled => r.send("setTracking", enabled), setLanguage: language => r.send("setLanguage", language), diagnostics: data => r.invoke("diagnostics", data), ready: () => r.send("appReady"),
+  tracking: enabled => r.send("setTracking", enabled), shieldSites: hosts => r.send("setShieldSites", hosts), setLanguage: language => r.send("setLanguage", language), diagnostics: data => r.invoke("diagnostics", data), ready: () => r.send("appReady"),
   on: (ch, fn) => { if (CH.includes(ch)) r.on(ch, (_e, d) => fn(d)); }
 });
