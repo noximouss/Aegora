@@ -115,7 +115,7 @@ svg{transition:transform .25s cubic-bezier(.22,.68,.3,1)}.ib{position:relative}.
 .pw-info{display:flex;flex-direction:column;gap:3px;min-width:0}.pw-info b,.pw-info span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pw-info b{font-size:14px}.pw-info span{font-size:12px}
 .pw-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;flex:none}
 .pw-actions .pill{min-height:34px;padding:6px 10px;font-size:12px}.pw-actions svg{width:16px;height:16px}.it{line-height:1.35}.it>svg{align-self:center}.it span.t{line-height:1.4}button{line-height:1.25}button:not(.it):not(.tab):not(.ib):not(.fav):not(.sw2){justify-content:center;text-align:center}.pill{justify-content:center;text-align:center;line-height:1.25;min-height:36px}.row>span:first-child{line-height:1.45}.side .it{min-height:40px}.dlg form>div{align-items:center}.dlg form>div .pill{min-width:92px}.pw-actions .pill{min-height:36px}@media(max-width:620px){.pw-heading{align-items:flex-start;flex-direction:column}.pw-toolbar{align-items:stretch;flex-direction:column}.pw-count{justify-content:flex-end}.pw-card{align-items:flex-start}.pw-actions{justify-content:flex-start}}
-.space-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:28px 0 12px}.space-head p{margin:5px 0 0;max-width:420px;line-height:1.45}.space-list{display:grid;gap:9px}.space-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;min-width:0}.space-dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 15%,var(--gl2));color:var(--ac);flex:none}.space-info{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.space-info b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.space-info small{font-size:11px}.space-empty{padding:16px;text-align:center;border:1px dashed var(--ln);border-radius:16px}.sync-hero{display:flex;align-items:center;gap:16px;padding:18px;border-radius:20px;margin:10px 0 18px}.sync-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--ac) 16%,var(--gl2));color:var(--ac);flex:none}.sync-mark svg{width:24px;height:24px}.sync-hero p{margin:5px 0 0;line-height:1.5}.sync-pass{width:min(430px,92vw)!important}.start .tagline{color:var(--tx2);font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin-top:-12px}.pw-empty{min-height:220px;border:1px dashed var(--ln);border-radius:22px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center;padding:24px}
+.space-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:28px 0 12px}.space-head p{margin:5px 0 0;max-width:420px;line-height:1.45}.space-list{display:grid;gap:9px}.space-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;min-width:0}.space-dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 15%,var(--gl2));color:var(--ac);flex:none}.space-info{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.space-info b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.space-info small{font-size:11px}.space-empty{padding:16px;text-align:center;border:1px dashed var(--ln);border-radius:16px}.sync-hero{display:flex;align-items:center;gap:16px;padding:18px;border-radius:20px;margin:10px 0 18px}.sync-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--ac) 16%,var(--gl2));color:var(--ac);flex:none}.sync-mark svg{width:24px;height:24px}.sync-hero p{margin:5px 0 0;line-height:1.5}.sync-pass{width:min(430px,92vw)!important}.pw-empty{min-height:220px;border:1px dashed var(--ln);border-radius:22px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center;padding:24px}
 .pw-empty-icon{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,var(--gl2));margin-bottom:4px}
 .pw-empty-icon svg{width:24px;height:24px}.pw-empty .muted{max-width:440px;font-size:12px}
 .pw-form{width:min(500px,92vw)!important;gap:13px!important}.pw-form-title{display:flex;align-items:center;gap:12px;margin-bottom:3px}.pw-form-title>div{display:flex;flex-direction:column;gap:3px}.pw-form-title small{font-size:12px;line-height:1.35}
@@ -334,7 +334,7 @@ body.setup-active #view.sw .start>*{animation:none!important}
 .quick-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
 
 /* ----- Update notice ----- */
-.update-notice.show .update-mark svg{animation:icon-pop .5s .1s var(--ease-smooth) backwards}
+
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#toast.show,#set.show .sheet{opacity:1}}
 
@@ -349,10 +349,52 @@ body.setup-active #view.sw .start>*{animation:none!important}
 :root.page-active #view.fr{margin:0 -10px -10px;border:0!important;border-radius:0!important;box-shadow:none!important}/* Keep glass on the main browser surfaces. Repeated tiny frosted layers are expensive to repaint. */
 .it,.row,.main .row,.main>.it,.box.g,.main .g:not(.profiles-hero):not(.extension-hero):not(.sync-hero):not(.about-hero),.tab:not(.on),.tab-group-head{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .pop.show .it,#view .start>*,#view .lib .it,#view .pw-card,#view .lib .box>*,.main.sw>*{animation:none!important}
-#view.sw>* ,.main.sw{animation:none!important}</style></head>
+#view.sw>* ,.main.sw{animation:none!important}
+/* Aegora glass belongs to the surface, not the dimming layer behind it. */
+#set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,.24)}
+#set .sheet.g{background:color-mix(in srgb,var(--gl) 78%,transparent);backdrop-filter:blur(var(--bl)) saturate(1.7);-webkit-backdrop-filter:blur(var(--bl)) saturate(1.7);border-color:color-mix(in srgb,var(--ln) 76%,transparent)}
+/* Join the draggable Windows title strip to the browser toolbar. */
+[hidden]{display:none!important}
+#titlebar{display:none;align-items:center;justify-content:space-between;height:36px;padding:0 11px 0 13px;position:fixed;top:0;left:0;right:0;z-index:240;background:var(--gl);backdrop-filter:blur(var(--bl)) saturate(1.8);-webkit-backdrop-filter:blur(var(--bl)) saturate(1.8);border:0;box-shadow:none;cursor:default;-webkit-app-region:drag}
+
+html.windows #titlebar{display:flex}
+html.windows #app{padding-top:36px!important}
+html.windows #top{margin:0 -10px;border-top:0;border-radius:0 0 calc(var(--r) + 6px) calc(var(--r) + 6px);box-shadow:0 10px 28px color-mix(in srgb,var(--base) 16%,transparent)}
+.titlebar-brand{display:flex;align-items:center;gap:9px;color:var(--tx);font-weight:650;font-size:12px;letter-spacing:.1px;opacity:.92}
+.titlebar-mark{width:19px;height:19px;object-fit:contain}
+:root[data-theme="light"] .titlebar-mark{filter:brightness(0)}
+.window-controls{height:100%;display:flex;align-items:center;gap:5px;padding:0 2px;-webkit-app-region:no-drag}
+.window-control{width:34px;height:26px;display:grid;place-items:center;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--tx2);transition:background .16s,color .16s,border-color .16s,transform .16s;-webkit-app-region:no-drag}
+.window-control svg{width:13px;height:13px;stroke-width:1.8}
+.window-control:hover{background:color-mix(in srgb,var(--ac) 17%,var(--gl2));color:var(--tx);border-color:color-mix(in srgb,var(--ac) 38%,var(--ln))}
+.window-control:active{transform:scale(.96)!important}
+.window-control.close-control:hover{background:color-mix(in srgb,#e44f68 88%,var(--ac));color:#fff;border-color:transparent}
+#tabContext{z-index:10000!important}
+.session-restore-dialog{width:min(560px,calc(100vw - 30px));max-height:min(84vh,760px);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:12px;padding:22px;border-radius:22px;background:var(--gl2);border:1px solid var(--ln);box-shadow:0 24px 80px color-mix(in srgb,var(--base) 45%,transparent)}
+.session-restore-heading b,.update-notes-card>b,.update-history-card>b{font-size:16px;font-weight:700}
+.session-restore-heading p{margin:5px 0 0;line-height:1.45}
+.session-restore-tools,.session-restore-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.session-restore-list{display:flex;flex-direction:column;gap:5px;min-height:0;max-height:48vh;overflow:auto;padding:2px;overscroll-behavior:contain}
+.session-restore-item{display:flex;align-items:center;gap:11px;min-height:48px;padding:8px 10px;border:1px solid var(--ln);border-radius:13px;background:color-mix(in srgb,var(--gl) 62%,transparent);cursor:pointer}
+.session-restore-item:hover{border-color:color-mix(in srgb,var(--ac) 48%,var(--ln));background:color-mix(in srgb,var(--ac) 8%,var(--gl))}
+.session-restore-item input{accent-color:var(--ac);flex:none}
+.session-restore-item span{display:flex;flex-direction:column;min-width:0;gap:2px}
+.session-restore-item b,.session-restore-item small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.session-restore-item b{font-size:12px}.session-restore-item small{color:var(--tx2);font-size:10px}
+.session-restore-error{min-height:14px;color:#e06076}
+.update-notes-card,.update-history-card{margin-top:10px;padding:15px;border:1px solid var(--ln);border-radius:16px;background:var(--gl)}
+.update-release-notes{margin-top:10px;padding:11px 12px;max-height:260px;overflow:auto;border-radius:12px;background:var(--hv);white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55;color:var(--tx)}
+.update-release-notes.is-empty{color:var(--tx2)}
+.update-history-list{display:grid;gap:8px;margin-top:10px}
+.update-history-entry{padding:11px 12px;border:1px solid var(--ln);border-radius:13px;background:color-mix(in srgb,var(--gl2) 65%,transparent)}
+.update-history-entry>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.update-history-entry small{color:var(--tx2);font-size:10px}.update-history-entry p{margin:7px 0 0;color:var(--tx2);font-size:11px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:72px;overflow:auto}
+@media (prefers-reduced-motion:reduce){#titlebar,.window-control{transition:none!important}}
+</style></head>
 <body>
-<div id="startup" aria-hidden="false"><div class="startup-card g"><img class="startup-mark" src="assets/aegora-mark.png" alt=""><div class="startup-word">Aegora</div><span class="startup-loader"><i></i></span></div></div><div id="app" class="ui">
+<div id="startup" aria-hidden="false"><div class="startup-card g"><img class="startup-mark" src="assets/aegora-mark.png" alt=""><div class="startup-word">Aegora</div><span class="startup-loader"><i></i></span></div></div><div id="titlebar" aria-label="Aegora window"><div class="titlebar-brand"><img class="titlebar-mark" src="assets/aegora-mark.png" alt=""><span>Aegora</span></div><div class="window-controls"><button id="windowMinimize" class="window-control" data-a="windowMinimize" aria-label="Minimize">__winMin</button><button id="windowMaximize" class="window-control" data-a="windowMaximize" aria-label="Maximize">__winMax</button><button id="windowClose" class="window-control close-control" data-a="windowClose" aria-label="Close">__x</button></div></div><div id="app" class="ui">
  <div id="wp"><div id="wpi"></div></div>
+
  <div id="top" class="g"><div id="ld" aria-hidden="true"></div>
   <button class="ib" data-a="back" id="bk">__back</button><button class="ib opt" data-a="fwd" id="fw">__fwd</button><button class="ib opt" data-a="rel">__rel</button>
    <div id="addr"><button class="eng" data-a="eng" id="engB"></button><span id="lk"></span><input id="url" autocomplete="off" spellcheck="false" aria-label="Address" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false"><div class="pop" id="engP" style="top:44px;left:0"></div><div class="pop suggest-panel" id="sug" role="listbox" style="top:44px;left:0;right:0"></div></div>
@@ -362,6 +404,6 @@ body.setup-active #view.sw .start>*{animation:none!important}
  <div id="tabs"></div>
  <div id="view"></div>
 </div>
-<aside id="updateNotice" class="update-notice ui" aria-live="polite" aria-atomic="true"><span id="updateNoticeIcon" class="update-mark"></span><div class="update-copy"><b id="updateHeading"></b><small id="updateMessage"></small><div class="update-progress"><i id="updateProgressBar"></i></div><div class="update-actions"><button id="updateInstall" class="pill" data-a="updateInstall">Restart and update</button><button id="updateDismiss" class="pill update-later" data-a="updateDismiss">Later</button></div></div></aside>
+<aside id="updateNotice" class="update-notice ui" aria-live="polite" aria-atomic="true"><span id="updateNoticeIcon" class="update-mark"></span><div class="update-copy"><b id="updateHeading"></b><small id="updateMessage"></small><div class="update-progress"><i id="updateProgressBar"></i></div><div class="update-actions"><button id="updateDownload" class="pill" data-a="updateDownload" hidden>Download update</button><button id="updateInstall" class="pill" data-a="updateInstall" hidden>Install now</button><button id="updateDismiss" class="pill update-later" data-a="updateDismiss" hidden>Later</button></div></div></aside>
 <input type="file" id="imp" accept=".json,application/json" hidden><input type="file" id="syncimp" accept=".aegora-sync,.json,application/json" hidden><input type="file" id="wpf" accept="image/*" hidden><div id="set"><div class="sheet g ui"><div class="side" id="side"></div><div class="main" id="main"></div></div></div>
 <script src="find.js"></script><script src="vault.js"></script><script src="sync.js"></script><script src="locales.js"></script><script src="tab-groups.js"></script><script src="profile-utils.js"></script><script src="renderer.js"></script><script src="ux.js"></script></body></html>

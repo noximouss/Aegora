@@ -40,6 +40,31 @@ jobs:
           $package.build.publish[0] | Add-Member -NotePropertyName channel -NotePropertyValue alpha -Force
           $package | ConvertTo-Json -Depth 100 | Set-Content package.json -Encoding utf8
 
+      - name: Require and publish release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = node -p "require('./package.json').version"
+          $notesPath = ".github/release-notes/$tag.md"
+          if (!(Test-Path -LiteralPath $notesPath)) {
+            throw "Add $notesPath with Added and Fixed sections before publishing this version. Copy .github/release-notes/TEMPLATE.md."
+          }
+          $notes = Get-Content -LiteralPath $notesPath -Raw
+          if ([string]::IsNullOrWhiteSpace($notes) -or $notes.Trim().Length -lt 20) {
+            throw "Release notes for $tag are empty. Describe what was added and fixed."
+          }
+          gh release view $tag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title "Aegora $version" --notes-file $notesPath
+          } else {
+            $releaseArgs = @("release", "create", $tag, "--title", "Aegora $version", "--notes-file", $notesPath)
+            if ($tag -match "-") { $releaseArgs += "--prerelease" }
+            gh @releaseArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish release notes for $tag." }
+
       - name: Build and publish the Windows web installer
         run: npm run build:installer
         env:

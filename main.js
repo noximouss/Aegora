@@ -1,4 +1,4 @@
-const { app, BaseWindow, WebContentsView, ipcMain, session, shell, dialog, Menu, clipboard, safeStorage } = require("electron");
+const { app, BaseWindow, WebContentsView, ipcMain, session, shell, dialog, Menu, clipboard, safeStorage, screen } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { randomUUID } = require("crypto");
@@ -37,7 +37,7 @@ let shieldCosmeticIpcRegistered = false;
 const shieldLists = ["https://easylist.to/easylist/easylist.txt", "https://easylist.to/easylist/easyprivacy.txt"];
 const shieldStats = { blockedRequests: 0, blockedDomains: new Set(), trackerRequests: 0, trackerDomains: new Set() };
 let shieldStatsSaveQueued = false;
-let autoUpdater = null, updateCheckPromise = null, lastUpdateCheckAt = 0;
+let autoUpdater = null, updateCheckPromise = null, updateDownloadPromise = null, lastUpdateCheckAt = 0;
 let updateStatus = { status: "idle" };
 
 function internalFetch(url, options) {
@@ -468,6 +468,9 @@ function wire(state, id, wc) {
     emit({ loading: false });
     maybeAutofillSavedLogin(state, id);
   });
+  wc.on("did-start-navigation", (_event, url, _isInPlace, isMainFrame) => {
+    if (isMainFrame && /^https?:\/\//i.test(url)) emit({ address: url });
+  });
   wc.on("render-process-gone", (_event, details = {}) => {
     state.loading.delete(id);
     const retry = state.tabCrashRetries.get(id) || 0;
@@ -536,7 +539,7 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   if(!ses)ses=privateMode?session.fromPartition(`aegora-private-${randomUUID()}`):sessionForProfile(profileId);
   if(!ses)throw new Error("profile-unavailable");
   const win = new BaseWindow({
-    width: 1280, height: 820, minWidth: 640, minHeight: 480, title: privateMode ? "Aegora — Private" : (profileId==="default"?"Aegora":`Aegora — ${profileRegistry.find(x=>x.id===profileId)?.name||"Profile"}`), backgroundColor: "#0d0d12",
+    width: 1280, height: 820, minWidth: 640, minHeight: 480, frame: process.platform !== "win32", title: privateMode ? "Aegora — Private" : (profileId==="default"?"Aegora":`Aegora — ${profileRegistry.find(x=>x.id===profileId)?.name||"Profile"}`), backgroundColor: "#0d0d12",
     icon: path.join(__dirname, "build", "icon.ico")
   });
   if (process.platform !== "darwin") win.removeMenu();
@@ -550,6 +553,9 @@ function createWindow({ privateMode = false, ses = null, profileId = "default" }
   contentOwners.set(state.ui.id, state);
   if (!privateMode) for (const other of windows.values()) if (other !== state && !other.privateMode) send(other, "profilesChanged", {});
   win.on("resize", () => layout(state));
+  const sendWindowState = () => send(state, "windowState", { maximized: win.isMaximized() });
+  win.on("maximize", sendWindowState);
+  win.on("unmaximize", sendWindowState);
   state.ui.on("before-mouse-event", (event, mouse) => {
     if (state.recovering || state.overlay || state.htmlFullscreen !== null || state.active === null || mouse.x < state.rect.x || mouse.y < state.rect.y || mouse.x >= state.rect.x + state.rect.width || mouse.y >= state.rect.y + state.rect.height) return;
     const page = state.views.get(state.active)?.webContents;
@@ -775,10 +781,41 @@ function configureSession(ses, fallbackState) {
 }
 
 const forSender = (event) => windows.get(event.sender.id);
+function cleanUpdateNotes(value) {
+  const entries = Array.isArray(value) ? value : [value];
+  return entries.map(entry => {
+    if (typeof entry === "string") return entry;
+    if (!entry || typeof entry !== "object") return "";
+    const version = typeof entry.version === "string" ? "v" + entry.version.slice(0, 32) + "\n" : "";
+    return version + (typeof entry.note === "string" ? entry.note : "");
+  }).filter(Boolean).join("\n\n").replace(/\u0000/g, "").trim().slice(0, 12000);
+}
+const updateHistoryPath = () => path.join(app.getPath("userData"), "update-history.json");
+function readUpdateHistoryStore() {
+  try { const value = JSON.parse(fs.readFileSync(updateHistoryPath(), "utf8")); return { entries: Array.isArray(value.entries) ? value.entries.slice(0, 20) : [], pending: value.pending && typeof value.pending === "object" ? value.pending : null }; } catch { return { entries: [], pending: null }; }
+}
+function writeUpdateHistoryStore(value) {
+  try { const target = updateHistoryPath(), temp = target + ".tmp"; fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(temp, JSON.stringify(value)); fs.renameSync(temp, target); return true; } catch { return false; }
+}
+function markPendingUpdateInstall() {
+  const store = readUpdateHistoryStore();
+  store.pending = { version: String(updateStatus.version || "").slice(0, 32), fromVersion: app.getVersion(), notes: String(updateStatus.notes || "").slice(0, 12000), requestedAt: Date.now() };
+  writeUpdateHistoryStore(store);
+}
+function finishPendingUpdateInstall() {
+  const store = readUpdateHistoryStore(), pending = store.pending;
+  if (!pending) return;
+  if (pending.version && pending.version === app.getVersion()) {
+    store.entries = [{ version: pending.version, fromVersion: String(pending.fromVersion || "").slice(0, 32), notes: String(pending.notes || "").slice(0, 12000), installedAt: new Date().toISOString() }, ...store.entries.filter(item => item.version !== pending.version)].slice(0, 20);
+    store.pending = null; writeUpdateHistoryStore(store);
+  } else if (Date.now() - Number(pending.requestedAt || 0) > 7 * 24 * 60 * 60 * 1000) { store.pending = null; writeUpdateHistoryStore(store); }
+}
 function publishUpdateStatus(status, extra = {}) {
-  updateStatus = { status, ...extra };
+  const keepUpdateDetails = status === "progress" || status === "downloaded";
+  updateStatus = { ...(keepUpdateDetails ? { version: updateStatus.version, notes: updateStatus.notes } : {}), status, ...extra };
   for (const state of windows.values()) send(state, "updateStatus", updateStatus);
 }
+
 function requestAegoraUpdateCheck(force = false) {
   if (!autoUpdater) return Promise.resolve({ ok: false, code: "unavailable" });
   if (updateStatus.status === "downloaded") return Promise.resolve({ ok: true, code: "downloaded" });
@@ -798,17 +835,17 @@ function initializeAutoUpdater() {
   autoUpdater.channel = alphaBuild ? "alpha" : "latest";
   autoUpdater.allowPrerelease = alphaBuild;
   autoUpdater.allowDowngrade = false;
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.autoRunAppAfterInstall = true;
   // Aegora deliberately ships the small NSIS web installer; let its verified
   // companion package be used for in-app updates too.
   autoUpdater.disableWebInstaller = false;
   autoUpdater.on("checking-for-update", () => publishUpdateStatus("checking"));
-  autoUpdater.on("update-available", info => publishUpdateStatus("available", { version: String(info?.version || "").slice(0, 32) }));
+  autoUpdater.on("update-available", info => publishUpdateStatus("available", { version: String(info?.version || "").slice(0, 32), notes: cleanUpdateNotes(info?.releaseNotes) }));
   autoUpdater.on("update-not-available", () => publishUpdateStatus("not-available"));
   autoUpdater.on("download-progress", progress => publishUpdateStatus("progress", { version: String(progress?.version || updateStatus.version || "").slice(0, 32), percent: Math.max(0, Math.min(100, Number(progress?.percent) || 0)) }));
-  autoUpdater.on("update-downloaded", info => publishUpdateStatus("downloaded", { version: String(info?.version || updateStatus.version || "").slice(0, 32) }));
+  autoUpdater.on("update-downloaded", info => publishUpdateStatus("downloaded", { version: String(info?.version || updateStatus.version || "").slice(0, 32), notes: updateStatus.notes || cleanUpdateNotes(info?.releaseNotes) }));
   autoUpdater.on("error", error => {
     const message = String(error?.message || "Update failed").replace(/[\r\n\t]/g, " ").slice(0, 180);
     publishUpdateStatus("error", { message });
@@ -822,8 +859,24 @@ ipcMain.handle("checkForUpdates", event => {
   if (!forSender(event)) return { ok: false, code: "unavailable" };
   return requestAegoraUpdateCheck(true);
 });
+ipcMain.handle("downloadUpdate", async event => {
+  if (!forSender(event) || !autoUpdater || updateStatus.status !== "available") return { ok: false, code: "unavailable" };
+  if (updateDownloadPromise) return updateDownloadPromise;
+  const details = { version: updateStatus.version, notes: updateStatus.notes, percent: 0 };
+  publishUpdateStatus("progress", details);
+  updateDownloadPromise = Promise.resolve().then(() => autoUpdater.downloadUpdate()).then(() => ({ ok: true })).catch(error => {
+    publishUpdateStatus("error", { version: details.version, notes: details.notes, message: String(error?.message || "Update download failed").replace(/[\r\n\t]/g, " ").slice(0, 180) });
+    return { ok: false, code: "download-failed" };
+  }).finally(() => { updateDownloadPromise = null; });
+  return updateDownloadPromise;
+});
+ipcMain.handle("updateHistory", event => {
+  if (!forSender(event)) return [];
+  return readUpdateHistoryStore().entries.map(item => ({ version: String(item.version || "").slice(0, 32), fromVersion: String(item.fromVersion || "").slice(0, 32), notes: String(item.notes || "").slice(0, 12000), installedAt: String(item.installedAt || "") }));
+});
 ipcMain.on("installUpdate", event => {
   if (!forSender(event) || !autoUpdater || updateStatus.status !== "downloaded") return;
+  markPendingUpdateInstall();
   autoUpdater.quitAndInstall(true, true);
 });
 ipcMain.handle("searchSuggestions",async(event,rawQuery,engineId,rawLocale)=>{
@@ -884,7 +937,7 @@ ipcMain.handle("profileDelete",async(event,id)=>{
     return {ok:false,code:"delete-failed"};
   }finally{deletingProfiles.delete(id)}
 });
-ipcMain.handle("profileOpen",(event,id)=>{if(!forSender(event)||typeof id!=="string")return {ok:false,code:"unavailable"};return openProfileWindow(id);});ipcMain.on("appReady", (event) => { const state = forSender(event); if (!state) return; state.uiReady = true; state.recovering = false; clearTimeout(state.uiStartupTimer); clearTimeout(state.uiUnresponsiveTimer); layout(state); if(updateStatus.status!=="idle")send(state,"updateStatus",updateStatus); });
+ipcMain.handle("profileOpen",(event,id)=>{if(!forSender(event)||typeof id!=="string")return {ok:false,code:"unavailable"};return openProfileWindow(id);});ipcMain.on("appReady", (event) => { const state = forSender(event); if (!state) return; state.uiReady = true; state.recovering = false; clearTimeout(state.uiStartupTimer); clearTimeout(state.uiUnresponsiveTimer); layout(state); send(state,"windowState",{maximized:state.win.isMaximized()}); if(updateStatus.status!=="idle")send(state,"updateStatus",updateStatus); });
 ipcMain.handle("extensionsList",async event=>{const state=forSender(event);if(!state)return {ok:false,extensions:[]};if(!state.privateMode)await state.extensionsReady.catch(()=>{});return extensionSnapshot(state)});
 ipcMain.handle("extensionSelect",async event=>{
   const state=forSender(event);if(!state)return {ok:false,code:"unavailable"};if(state.privateMode)return {ok:false,code:"private"};
@@ -977,6 +1030,25 @@ ipcMain.on("wheel", (event, input = {}) => {
 });
 ipcMain.on("overlay", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.overlay) return; state.overlay = next; if (state.overlay && state.htmlFullscreen === null) state.ui.focus(); layout(state); if(!next&&state.active)setTimeout(()=>maybeAutofillSavedLogin(state,state.active),120); });
 ipcMain.on("floating", (event, visible) => { const state = forSender(event); if (!state) return; const next = !!visible; if (next === state.floating) return; state.floating = next; layout(state); });
+ipcMain.on("windowAction", (event, action) => {
+  const state = forSender(event);
+  if (!state || typeof action !== "string" || state.win.isDestroyed()) return;
+  if (action === "minimize") state.win.minimize();
+  else if (action === "toggle-maximize") { if (state.win.isMaximized()) state.win.unmaximize(); else state.win.maximize(); }
+  else if (action === "close") state.win.close();
+});
+ipcMain.on("windowDrag", (event, phase) => {
+  const state = forSender(event);
+  if (!state || process.platform !== "win32" || state.win.isDestroyed()) return;
+  if (phase === "start") {
+    if (state.win.isMaximized()) return;
+    const [x, y] = state.win.getPosition(), cursor = screen.getCursorScreenPoint();
+    state.dragOffset = { x: cursor.x - x, y: cursor.y - y };
+  } else if (phase === "move" && state.dragOffset) {
+    const cursor = screen.getCursorScreenPoint();
+    state.win.setPosition(Math.round(cursor.x - state.dragOffset.x), Math.round(cursor.y - state.dragOffset.y));
+  } else if (phase === "end") state.dragOffset = null;
+});
 ipcMain.on("close", (event, id) => {
   const state = forSender(event), view = state?.views.get(id); if (!view) return;
   clearTimeout(state.autofillTimers.get(id)); state.autofillTimers.delete(id); state.autofillEpochs.delete(id); state.autofillAttempts.delete(id);
@@ -1123,6 +1195,7 @@ app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(
 app.on("before-quit", () => { for (const state of windows.values()) state.allowClose = true; persistShieldStatsNow(); try { if (vaultClipboardValue && clipboard.readText() === vaultClipboardValue) clipboard.clear(); } catch {} vaultClipboardValue = null; });
 app.on("activate", () => { if (!BaseWindow.getAllWindows().length) mainState = createWindow(); });
 app.whenReady().then(async () => {
+  finishPendingUpdateInstall();
   loadProfileRegistry();
   permissionsForProfile("default");
   await loadShieldStats();

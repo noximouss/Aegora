@@ -1,8 +1,16 @@
 # Aegora
 
-> **Stable release:** Aegora 0.13.6.
+> **Stable release:** Aegora 0.13.7.
 
 Aegora is a desktop browser built with Electron and Chromium. It adds native browser tabs, privacy controls, site permissions, downloads, session restore, page search, and a local password vault.
+
+## What is new in 0.13.7
+
+- Removed promotional taglines from the home screen, first-run setup, and translated interface text.
+- Joined the Windows title strip and browser toolbar into one continuous glass surface with matching Aegora window controls.
+- Required an explicit click before downloading an available update and added a local update history.
+- Kept the address bar synchronized with the active page and made the complete URL easy to select and copy.
+- Added release notes and refreshed screenshots for this release.
 
 ## What is new in 0.13.6
 
@@ -56,7 +64,11 @@ Aegora is a desktop browser built with Electron and Chromium. It adds native bro
 
 ## Screenshots
 
-![Aegora Extensions settings with the restored puzzle icon](docs/screenshots/Aegora-0.13.6-extensions.jpg)
+![Aegora home screen with the joined title bar](screenshots/v0.13.7/home.jpg)
+
+![Aegora appearance settings](screenshots/v0.13.7/settings.jpg)
+
+![Aegora displaying the current page URL](screenshots/v0.13.7/address-bar.jpg)
 
 ![Aegora home screen](docs/screenshots/Aegora-0.13.2-home.jpg)
 
@@ -64,7 +76,7 @@ Aegora is a desktop browser built with Electron and Chromium. It adds native bro
 
 ## Build
 
-Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.6` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
+Run `npm run build:installer` to create the Windows x64 Web Installer. Pushing a version tag such as `v0.13.7` starts the GitHub Actions release workflow and publishes the installer, app package, and update metadata to GitHub Releases. See [docs/WEB-INSTALLER.md](docs/WEB-INSTALLER.md) for setup and release steps. The portable ZIP remains a separate legacy build and does not self-update.
 
 ## Features
 
